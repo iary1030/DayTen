@@ -126,6 +126,28 @@
 
 **Sprint 01 完成 Definition of Done**：控制清单 §4 "Slice A 前"门禁全绿——时钟/IF-4/IF-2 单测通过、合规审计器在 CI 运行、禁止空间零动效纳入截图基线。达标后方可进 Sprint 02（Slice B：晶核经济）。
 
+### 3.1 Sprint 02 执行登记（已收口）
+
+> **范围**：Epic-2 Story 2.1–2.4（Slice B 晶核经济）+ Slice C R-2 闭环（CORE-Social 订阅 `OnNucleiRaided` → IF-5 `attack.alert`）。Story 2.5 与 Spike-6 playtest 按 D51 后置到 Content/cook 后。
+> **结果**：UE 5.5.4 编译 PASS；自动化单测 **9/9 PASS**，`EXIT CODE 0`；D49–D51 裁决登记于概念文档 §8.2.11；合规门与 GitHub Actions 分支保护三要素实证闭环（见 `docs/setup/ci-branch-protection-postmortem.md`）。
+> **基线提交**：`6ba52a5`。
+
+### 3.2 Sprint 03 Backlog（Epic 3 · 完整社会模拟）
+
+> **冲刺目标**：把 `CORE-Social` 从「仅落地 R-2 抢夺预警」升级为完整社会模拟，按 ADR-003 落地代理池、稀疏关系、32 桶错峰与三层 LOD，兑现 04 GDD 四子系统/六大行为/背叛因果与 D38 单异能约束。
+> **容量**：21 点（Story 3.1–3.4；Story 3.5 Spike-1 群集 AI 独立排期，按用户拍板先 spike、失败回退自研轻量池 + HISM）。
+
+| # | Story | 主要工作 | 点 | 验收标准（DoD） |
+|---|---|---|---:|---|
+| 3.1 | CORE-Social 结构体池 + 稀疏关系 O(N·K) + 32 桶错峰 + Tier A/B/C | 8 | `FNPCAgent` 预分配池；稀疏邻接 K=16（淘汰最弱正/中性边、保留伤害/背叛负面记忆）；记忆 16 条环形缓冲，惰性衰减 `s0×2^(-(t−t0)/60)`；32 桶稳定哈希按 `T_dec=0.5 游戏日=108000 fixed tick` 推进；Tier A 每周期必算、Tier B 分桶、Tier C 每 4 桶；即时重估双闸（每代理 2 秒真实冷却 + 每帧全局 ≤8 次）；预分配 Scratch，单一 apply 写回；同 seed 结果确定 |
+| 3.2 | 效用决策 + 六大行为 + 背叛因果链 | 5 | `U=w1·需求+w2·关系+w3·记忆+w4·环境+ε`（w1..w4=1.0/1.0/1.2/0.8，ε=0.05，集中 `FDayTenTuning`）；覆盖厮杀/破房/外出（死亡·受伤·得物）/结盟/背叛/多场景攻击玩家；背叛须显著负面记忆 + 仇恨过 `T_betray=0.7+负面记忆加成`，ε 不可单独触发，20 次抽测均可定位结构化因果记录；结盟需信任≥0.6 且无背叛记忆；关键 NPC 叙事护栏 |
+| 3.3 | IF-1↔IF-5 独立性 + IF-5 八类字段齐全 | 3 | IF-5 唯一产出方仍为 `CORE-Social`（`PublishIF5(IFExpectedProducer(EIFKind::IF5_NpcSocial))`）；八类字段随决策/需求/关系/记忆/健康更新发布；既有 `attack.alert` 抢夺映射继续生效；测试证明改 IF-1 不影响 IF-5、改 IF-5 不影响 IF-1；不新增 IF 编号 |
+| 3.4 | NPC 觉醒异能只升级已觉醒的一种（D38）+ 搞笑异能池 | 5 | 权威 4 项搞笑异能仅进 NPC 池（`Ability.Comedy.StickyNote` / `Sneeze` / `SockGremlin` / `VoiceLoop`，零伤害/弱控制/硬上限，玩家池无搞笑项）；每 NPC 觉醒定型 1 种、可升级不新增种类，`CD_up=1 游戏日`；通过既有事件/推送供 IF-6 `npc.awakened[]` 对齐 IF-5，不直接写 IF-6 字段 |
+
+**Sprint 03 完成 Definition of Done**：新增 ≥3 个 `DayTen.Core.Social.*` 自动化单测覆盖 Story 3.1–3.4；UE 5.5.4 原生终端编译与 Automation 全绿（含既有 9 测，无回归）；`bash tests/ci/compliance_gate.sh --self-test` 与全仓扫描 PASS；零新增 IF、零硬编码真实地名/坐标、零新增 HEX。Sprint 03 不触发分支保护合并，待验收后由主理人决定入库路径。
+
+> **收口登记（2026-12-25 12:14）**：**PASS**。UE 5.5.4 `Build.bat DayTenEditor Win64 Development` 6/6 action 成功，产出 `UnrealEditor-DayTen.dll`（12:13:54）；`Automation RunTests DayTen` 发现 **12** 个测试，**12/12 成功**（新增 `AgentPoolSparseMemoryAndBuckets` / `UtilitySixBehaviorsAndBetrayalCausality` / `IfIndependenceAndSingleAbility` 全绿，既有 9 测无回归），`GIsCriticalError=0`，`TEST COMPLETE. EXIT CODE: 0`。首轮编译曾因 UE 5.5 API 误用（`FGameplayTag(FName)` 为 protected、`TArray::GetCapacity()` 不存在）失败并导致旧 DLL 跑出 9 测；已统一改为 `FGameplayTag::RequestGameplayTag(...)` 与 `TArray::Max()` 后复验通过。合规门自检 6/6 + 全仓 PASS。
+
 ---
 
 ## 4. 风险与依赖登记（Phase 5 承接）
