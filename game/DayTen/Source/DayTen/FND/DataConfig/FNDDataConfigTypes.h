@@ -48,6 +48,47 @@ struct FDayTenTuning
 	int64 NucleiSoftCapPerStack = 99999;      // 02 GDD section 7 suggestion
 	double SaturationLimit = 1e9;             // ADR-005, Slice D calibration
 	int32 MathGuardMaxExponent = 60;          // double-domain guard, NOT a design level cap
+
+	// ---- NPC social simulation (04 GDD section 4 + ADR-003 decisions 1-4) ----
+	// One home for every social tunable; no system may duplicate these literals.
+	double NpcHungerDecayPerDay = 0.15;       // 04 GDD section 4: d_hunger
+	double NpcSafetyDecayPerDay = 0.04;       // 04 GDD section 3.1: needs decay
+	double NpcSupplyDecayPerDay = 0.08;
+	double NpcSocialDecayPerDay = 0.02;
+	double NpcAllyTrustThreshold = 0.6;       // T_ally
+	double NpcBetrayHatredBase = 0.7;         // T_betray base; negative memory adds bonus
+	double NpcMemoryHalfLifeDays = 60.0;      // HL_mem, lazily evaluated on read
+	double NpcDecisionPeriodDays = 0.5;       // T_dec (108000 fixed ticks at 216000/day)
+	double NpcUpgradeCooldownDays = 1.0;      // CD_up (D38 single-ability upgrade)
+	double NpcUtilityWeightNeed = 1.0;        // w1
+	double NpcUtilityWeightRelation = 1.0;    // w2
+	double NpcUtilityWeightMemory = 1.2;      // w3
+	double NpcUtilityWeightEnv = 0.8;         // w4
+	double NpcUtilityEpsilon = 0.05;          // small random from npc.decision stream
+	double NpcNoCausalBetrayalMargin = 0.25;  // betrayal requires memory_mod <= -margin
+
+	int32 NpcSparseRelationK = 16;            // ADR-003 decision 1: sparse adjacency
+	int32 NpcMemoryCapacity = 16;             // bounded ring buffer per agent
+	int32 NpcBucketCount = 32;                // ADR-003 decision 3: stagger buckets
+	int32 NpcTierAMax = 12;                   // ADR-003 decision 2: near/critical agents
+	int32 NpcTierBMax = 40;                   // mid-field agents
+	int32 NpcTierCDecisionBucketStride = 4;   // Tier C evaluates every 4th bucket
+
+	// ADR-003 decision 4: immediate reevaluation dual gate.
+	// 2.0 real seconds = 120 fixed ticks at 60 ticks/s (ADR-001), never GetDeltaSeconds.
+	double NpcImmediateReevalCooldownRealSeconds = 2.0;
+	int32 NpcImmediateReevalPerFrameMax = 8;
+
+	// 04 GDD section 3.2: scavenge / melee outcomes (calibrated in Slice C).
+	double NpcScavengeDeathChance = 0.05;
+	double NpcScavengeInjuryChance = 0.15;
+	double NpcMeleeInjuryChance = 0.20;
+
+	// R-2 raid -> IF-5 causal trace: negative memory and relation shift.
+	double NpcRaidAffinityDelta = -0.10;
+	double NpcRaidTrustDelta = -0.20;
+	double NpcRaidHatredDelta = 0.25;
+	double NpcRaidMemoryStrength = 0.60;
 };
 
 /** D47 cost is two independent stacks; the primer can never offset the body. */
