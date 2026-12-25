@@ -1,0 +1,2 @@
+# Negative fixture: a real lake landmark is forbidden.
+湖岸地标：滇池

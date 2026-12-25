@@ -1,0 +1,37 @@
+# DayTen (.gitignore)
+# 只忽略构建产物与本地工具数据；源码、配置、文档、测试与 CI 工作流全部入库。
+
+# --- Unreal Engine build artifacts ---
+Intermediate/
+Binaries/
+Saved/
+DerivedDataCache/
+build_log.txt
+
+# --- IDE / generated project files ---
+.vs/
+.idea/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.user
+
+# --- Local workspace data (只忽略，禁止删除磁盘实体) ---
+.workbuddy/
+
+# --- Media & packages (与 tests/ci/compliance_gate.sh collect_targets 对齐) ---
+*.uasset
+*.umap
+*.dll
+*.exe
+*.pdb
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.pdf
+*.zip
+*.tmp
+*.log

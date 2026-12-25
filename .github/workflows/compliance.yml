@@ -1,0 +1,27 @@
+# DayTen 合规门禁：把 tests/ci/compliance_gate.sh 变成一票否决的合并门禁。
+# 任一命令非零退出 => job 失败 => PR 被阻塞（在分支保护中要求此 check 即强制生效）。
+name: Compliance Gate
+
+# push 与 PR 双触发：提交即扫描，变更同样必经门禁，无法靠"只推分支"绕过。
+on:
+  push:
+  pull_request:
+
+jobs:
+  compliance:
+    name: 合规审计（一票否决）
+    runs-on: ubuntu-latest
+    steps:
+      # 取出完整仓库：脚本以 tests/ci/../.. 为仓库根，需完整目录结构与 fixture。
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 防线一 · 自检门禁自身：6 个 fixture 验证正例放行 + 5 类反例必须命中。
+      # 防止规则清单被误删/改空后出现"永远全绿"的假象。
+      - name: Self-test the gate (6 fixtures)
+        run: bash tests/ci/compliance_gate.sh --self-test
+
+      # 防线二 · 全仓扫描真实内容：命中真实地名/地标、敏感区域、经纬度、
+      # 未批准服务商域名或可用凭据即非零退出，直接阻断本次合并。
+      - name: Scan whole repository
+        run: bash tests/ci/compliance_gate.sh

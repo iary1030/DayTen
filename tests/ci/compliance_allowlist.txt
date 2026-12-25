@@ -1,0 +1,17 @@
+# Auditable allowlist for the DayTen compliance gate.
+# Format: <repo-relative-path> # <reason>
+# Only files whose purpose IS to document the prohibition may mention a real
+# name or a forbidden provider. These are design/compliance records, never
+# shipped content. Any new entry requires a reason and a review.
+design/art/art-bible.md # art compliance record: fictionalisation rule and prohibited examples
+design/concept/game-concept.md # concept compliance section 6.5: "昆明 -> 云湖城" ruling
+design/gdd/07-city-rebuild-system.md # GDD geography section: fictional map ruling
+docs/architecture/00-control-checklist.md # control checklist section 3: compliance red lines
+docs/architecture/00-master-architecture.md # architecture: forbidden provider examples in dataflow
+docs/architecture/adr/ADR-004-world-partition-and-map-compliance-data-flow.md # ADR documenting the prohibition
+docs/preproduction/asset-spec.md # asset spec: fiction-first naming constraint
+docs/preproduction/vertical-slice-plan.md # plan: compliance gate description
+tests/ci/forbidden_terms.txt # the gate's own lexicon (negative literals by design)
+tests/ci/forbidden_map_domains.txt # the gate's own forbidden-domain lexicon
+tests/ci/allowed_map_domains.txt # provider allowlist (may name a forbidden provider in comments)
+tests/ci/compliance_allowlist.txt # gate config: quotes a real name in a waiver reason by design

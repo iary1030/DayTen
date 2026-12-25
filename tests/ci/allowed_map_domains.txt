@@ -1,0 +1,9 @@
+# DayTen allowed map service domains. Substring match, case-insensitive.
+# Anything map-like that is NOT covered here fails the gate.
+qq.com
+tencent.com
+amap.com
+autonavi.com
+gaode.com
+baidu.com
+tianditu.gov.cn

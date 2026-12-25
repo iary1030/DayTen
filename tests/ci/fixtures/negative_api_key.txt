@@ -1,0 +1,2 @@
+# Negative fixture: a usable provider key must fail the gate even with no place names.
+maps.apiKey = AIzaSyD1234567890abcdefghijklmnopqrstu

@@ -1,0 +1,2 @@
+# Negative fixture: real geographic coordinates must not be stored.
+落点：25.0389, 102.7183

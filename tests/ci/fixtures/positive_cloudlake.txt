@@ -1,0 +1,4 @@
+# Positive fixture: fictional city, abstract climate, allowed providers only.
+城市：云湖城
+氛围：高原湖滨气候，坡地路网，耐寒针叶植被，无真实地标。
+地图服务：https://map.qq.com/ https://lbs.amap.com/ https://map.baidu.com/ https://www.tianditu.gov.cn/

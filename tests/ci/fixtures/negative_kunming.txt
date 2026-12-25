@@ -1,0 +1,2 @@
+# Negative fixture: a real city name must be fictionalised as 云湖城.
+城市原型：昆明

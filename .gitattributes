@@ -1,0 +1,2 @@
+# Bash scripts must stay LF so GitHub Actions (ubuntu-latest) can execute them.
+*.sh text eol=lf

@@ -1,0 +1,2 @@
+# Negative fixture: Google Maps is outside the provider allowlist.
+地图源：https://maps.google.com/maps?q=cloudlake

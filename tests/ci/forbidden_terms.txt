@@ -1,0 +1,23 @@
+# DayTen forbidden real-world terms. One literal per line; blank and # lines ignored.
+# Real place names must be fictionalised as "云湖城" (concept section 6.5 / ADR-004).
+昆明
+滇池
+翠湖
+石林
+圆通山
+金殿
+世博园
+呈贡
+晋宁
+云南
+# Military / restricted-area references.
+军事禁区
+部队驻地
+军区
+靶场
+营区
+# Geographic coordinate markers (no real coordinates may be stored).
+北纬
+东经
+南纬
+西经

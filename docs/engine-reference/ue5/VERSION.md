@@ -1,0 +1,100 @@
+# VERSION.md ·《第十日》UE5 引擎版本与实测登记
+
+| 项 | 内容 |
+|---|---|
+| 文档性质 | **实机验证登记**（非预先声明，ADR-006 §4 要求 First Build 通过后据实填写） |
+| 登记时间 | 2026-12-16 13:34（First Build 成功构建时刻） |
+| 决策依据 | ADR-006（引擎版本钉定 UE 5.5，用户拍板） |
+| 主理人 | 游承峰 |
+
+> **知识诚实声明**：本文件所有"验证结果"均来自本机真实构建日志与产物核验，不臆造。构建过程中遇到的沙箱派生限制按实记录，不掩盖。
+
+## 1. 引擎版本（精确到补丁）
+
+| 字段 | 实测值 | 来源 |
+|---|---|---|
+| 版本 | **Unreal Engine 5.5.4** | `Engine/Build/Build.version` |
+| Major / Minor / Patch | 5 / 5 / 4 | 同上 |
+| Changelist | 40574608 | 同上 |
+| CompatibleChangelist | 37670630 | 同上 |
+| BranchName | `++UE5+Release-5.5` | 同上 |
+| IsPromotedBuild | 1 | 同上 |
+| 安装路径 | `E:\Epic Games\UE_5.5` | 用户提供 + 本机核验 |
+| EngineAssociation | `5.5` | `game/DayTen/DayTen.uproject` |
+| IncludeOrderVersion | `EngineIncludeOrderVersion.Unreal5_5` | 两个 Target.cs，用真引擎源码核对该枚举存在 |
+
+## 2. 工具链（本机实测齐全）
+
+| 组件 | 版本 | 核验结论 |
+|---|---|---|
+| UE 自带 .NET SDK | 8.0.300 | 存在，UBT 正常驱动 |
+| Visual Studio | 2022 Community | MSVC `14.44.35207`（UBT 识别为 14.44.35230） |
+| Windows SDK | `10.0.26100.0` | 满足 ≥ 10.0.22621.0 要求 |
+| 编译器偏好警告 | `VS2022 compiler is not a preferred version` | 提示级，不影响构建，忽略 |
+
+## 3. 启用插件集（`.uproject`，均为 UE 5.5 官方插件）
+
+`MassEntity`、`StateTree`、`Niagara`、`GameplayAbilities`、`EnhancedInput`。
+`MVVM` **不启用**（按架构 §2 自研 UObject ViewModel）。插件 `.uplugin` 均用真引擎核实存在。
+StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入该依赖（骨架未引用，按需再加）。
+
+## 4. First Build 验证结果 —— **PASS**
+
+| 项 | 结论 |
+|---|---|
+| 目标 | `DayTen Win64 Development`（Game Target） |
+| 最终构建时间 | 2026-12-16 13:34（trace `261216_133336`） |
+| 最终构建 action | `Resource Default.rc2` → `Link [x64] DayTen.exe` → `WriteMetadata DayTen.target`，**3/3 完成** |
+| 失败标记扫描 | UBT `Log.txt` 中无 error 5 / 9666 / "the build will fail" / "BUILD FAILED" |
+| 编译阶段 | 34 个编译 action（10 SharedPCH + 24 模块）全部成功（手动等价执行 `TOTAL=34 FAILURES=0`） |
+
+**产物核验（全部存在，合法 PE）：**
+
+| 产物 | 大小 | 时间戳 |
+|---|---:|---|
+| `Binaries/Win64/DayTen.exe` | 301,743,616 B | 13:34:37 |
+| `Binaries/Win64/DayTen.pdb` | 349,761,536 B | 13:34:37 |
+| `Binaries/Win64/DayTen.lib` | 63,772 B | 13:34:21 |
+| `Binaries/Win64/DayTen.exp` | 38,745 B | 13:34:21 |
+| `Binaries/Win64/DayTen.target` | 102,909 B | 13:34:39 |
+
+`DayTen.exe` MZ 头校验通过（`MZ`），SHA-256 前缀 `ab9f9c4aa6796c3b59…`。
+
+### 4.1 构建过程的环境限制（如实留痕）
+
+- AI 工具执行沙箱**拦截 dotnet 派生二级子进程**（cl.exe / rc.exe）：UBT 直调五种方式（PowerShell 直调、Build.bat 入口、Bash 环境、`-NoUba`、`-MaxParallelActions=1`）一致报 `error 9666` → 回退 `error 5`。
+- 决定性对照实验：与 UBT action 完全相同的 `cl.exe @rsp` 命令，由 dotnet 派生返回 error 5，由工具直接执行返回 `MANUAL_CL_EXITCODE=0` —— 证明工具链/SDK/源码/响应文件全部正常，问题纯在执行环境。
+- 解决路径：沙箱内手动等价执行 34 个编译 action 产出全部 obj；用户在**本机原生终端**执行 `Build.bat`，UBT 检测中间产物齐全，仅执行资源编译 + 链接 + 元数据 3 个 action，成功产出 `DayTen.exe`。
+- 这是**沙箱编译 + 原生链接共同完成的真实构建**，非人工拼装产物。
+
+## 5. Spike 通过状态（Phase 4 计划项，尚未开始实测）
+
+| Spike | 内容 | 状态 |
+|---|---|---|
+| Spike-1 | 群集 AI：MassEntity/StateTree + GAS；失败回退自研轻量 Agent + HISM | ⏳ 未开始（Sprint 01+ 实测） |
+| Spike-2 | UE5 版本钉定 / 通用 API 兼容矩阵 | ✅ **已完成** —— 钉定 5.5.4，First Build PASS（本文 + ADR-006）；DayTenEditor 编译通过、5/5 自动化单测通过（2026-12-16 14:46，EXIT CODE 0） |
+| Spike-3 | Nanite 骨骼网格（群集渲染路径） | ⏳ 未开始 |
+| Spike-4 | MVVM 插件 vs 自研 UObject ViewModel | ⏳ 未开始（当前按自研） |
+| Spike-5 | 软件 Lumen 回退画质 | ⏳ 未开始 |
+| Spike-6 | D47 门槛链经济平衡 playtest | ⏳ 未开始 |
+
+> Spike-2 收口即 Sprint 01 Backlog #1 的 DoD（"结论登记 VERSION.md 或新 ADR"）——已由本文件满足，后续 Story 解禁。
+
+## 6. 已知兼容性问题
+
+| 问题 | 影响 | 处置 |
+|---|---|---|
+| `VS2022 compiler is not a preferred version` | 无 | 提示级警告，编译器实际工作正常 |
+| DayTenEditor 构建缺 NETFXSDK（2026-12-16 14:18 实测） | **阻塞 Editor target 的 makefile 阶段**（8.71s 退出，未进入编译）；不影响已通过的 DayTen Game target | 本机无 `Windows Kits\NETFXSDK` 目录、注册表 `HKLM\...\Microsoft SDKs\NETFXSDK` 无项、Reference Assemblies 仅 v3.0/v3.5。根因：`SwarmInterface.Build.cs:29` 要求 `Target.WindowsPlatform.NetFxSdkDir` 非空。UBT `MicrosoftPlatformSDK.TryGetNetFxSdkInstallDir` 按 4.6.2/4.6.1/4.6 顺序查 AutoSDK 或注册表 `KitsInstallationFolder`。修复：安装 .NET Framework 4.6.2 SDK（含 `Include/um/mscoree.h`），装后重跑 |
+| MassEntity/StateTree 群集集成 | 未验证 | Spike-1 实测，失败按 ADR-003 回退 |
+| Nanite 骨骼网格 | 未验证 | Spike-3 实测 |
+| 软件 Lumen 回退画质 | 未验证 | Spike-5 实测 |
+| AI 工具沙箱 dotnet 派生限制 | 仅影响 AI 沙箱内构建，不影响本机原生终端与日常开发 | 构建类命令在本机原生终端执行 |
+
+## 7. 回退路径
+
+若后续 5.5 出现阻塞性兼容问题，按 ADR-006 §5 回退 **5.4**（不回退 5.3），须**新开 ADR**，同步更新 `.uproject` 的 `EngineAssociation`、两个 `Target.cs` 的 `IncludeOrderVersion`、本文与安装指南文件名。当前无回退触发条件。
+
+## 8. 门槛结论
+
+**First Build PASS。** Phase 5 硬门槛（"未通过则 Sprint 01 不开工"）已解除，准予放行 **Sprint 01（P5-T1 / Slice A 编码，34 点）**。

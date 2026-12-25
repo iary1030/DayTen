@@ -1,0 +1,10 @@
+# DayTen forbidden map service domains. Substring match, case-insensitive.
+# Only Tencent / Amap / Baidu / Tianditu are on the allow side.
+google.com/maps
+maps.google
+goo.gl/maps
+openstreetmap
+osm.org
+mapbox
+bing.com/maps
+here.com
