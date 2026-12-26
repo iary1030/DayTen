@@ -148,6 +148,20 @@
 
 > **收口登记（2026-12-25 12:14）**：**PASS**。UE 5.5.4 `Build.bat DayTenEditor Win64 Development` 6/6 action 成功，产出 `UnrealEditor-DayTen.dll`（12:13:54）；`Automation RunTests DayTen` 发现 **12** 个测试，**12/12 成功**（新增 `AgentPoolSparseMemoryAndBuckets` / `UtilitySixBehaviorsAndBetrayalCausality` / `IfIndependenceAndSingleAbility` 全绿，既有 9 测无回归），`GIsCriticalError=0`，`TEST COMPLETE. EXIT CODE: 0`。首轮编译曾因 UE 5.5 API 误用（`FGameplayTag(FName)` 为 protected、`TArray::GetCapacity()` 不存在）失败并导致旧 DLL 跑出 9 测；已统一改为 `FGameplayTag::RequestGameplayTag(...)` 与 `TArray::Max()` 后复验通过。合规门自检 6/6 + 全仓 PASS。
 
+### 3.3 Sprint 04 Backlog（Epic 4 · Slice D 主链）
+
+> **冲刺目标**：补齐吞噬成长、尸潮/城市/终局接缝，把 Sprint 03 的完整社会模拟接入主玩法闭环。按用户指示分批推进，**先做 CORE-Growth 吞噬 ×2 曲线**。
+> **当前批次**：Story 4.1a + 4.1b（CORE-Growth 吞噬曲线 + 觉醒状态机）——**均已收口**，待合并入库。
+
+| # | Story | 主要工作 | 点 | 状态 / 验收标准（DoD） |
+|---|---|---|---:|---|
+| 4.1a | CORE-Growth 吞噬 ×2 曲线主链 | 纯逻辑层 `DTGrowthTypes.h` / `DTGrowthLogic.h/.cpp` + `UDTGrowthSubsystem`；`F(n)=10×2^(n−1)`（复用 `FDayTenMath`）、折算衰减 `0.5^Δ`、吞噬对象对称（人类/非变异按 0 级）、R-1 玩家锁定免疫、归属去重、0 级不掉/N 级掉 L(N)、IF-6 `enemy.level[]` push-only | 5 | ✅ **PASS（2026-12-25 12:47）**：UE 5.5.4 Build PASS；Automation **14/14 PASS**（新增 `DayTen.Core.Growth.DevourCurveAndDecay`、`DevourTransactionAndIf6Push`）；`GIsCriticalError=0`，`EXIT CODE: 0`；无 `maxLevel` 字段（static_assert 验证）；合规门 6/6 + 全仓 PASS |
+| 4.1b | CORE-Growth 觉醒状态机 p(t) | `p(t)=0.001%+(1%−0.001%)×(1−e^(−0.05t))`，固定游戏时间步 0.1 日 Bernoulli（不随 FPS 漂移），丧尸/变异觉醒池各 4 个攻击向 tag 不含搞笑异能，产出 `enemy.awakened[]` 4 字段 + 必掉晶核事件 | 3 | ✅ **PASS（2026-12-26 10:31）**：UE 5.5.4 Build PASS；Automation **16/16 PASS**（新增 `DayTen.Core.Growth.AwakeningRateAndFixedStep`、`AwakeningPushAndPools`）；粗/细帧切片确定性一致；`GIsCriticalError=0`，`EXIT CODE: 0`；合规门 6/6 + 全仓 PASS |
+| 4.2 | CORE-Horde IF-1 + 三灾 Data Layer 覆盖层 + CORE-City IF-3 + 终局接缝 | 尸潮方向/方位角、天灾覆盖、城市重建度/结构完整度、全地图收复通关 | 8 | ⏳ 待派活 |
+| 4.3 | 饱和遥测 + p95 收敛 + 四旋钮同源检查 | RTX 3060 / R5 5600，1080p 高画质 p95；四旋钮集中 `FDayTenTuning` 核对 | 5 | ⏳ 待派活（需 Content/cook 与真实负载） |
+
+> **4.1a 编译踩坑留痕**：`growth_transaction.spec.cpp:52` 误用 `FEntityId::IsValid()`（该结构只有 `uint64 Value` 与 `operator==/!=`），连带 `TestTrue` 报 C2661；改为 `ConsumedBy == FEntityId()` 后复验全绿。至此 UE 5.5 / 工程 API 三类坑已全部登记于 `VERSION.md` §5.1。
+
 ---
 
 ## 4. 风险与依赖登记（Phase 5 承接）
