@@ -2,7 +2,27 @@
 #include "Subsystems/SubsystemCollection.h"
 #include "Engine/World.h"
 #include "../../FND/Contracts/FNDContractsSubsystem.h"
+#include "../../FND/DataConfig/FNDDataConfigSubsystem.h"
 #include "../../DayTen.h"
+
+const FDayTenTuning& UDTDisasterSubsystem::Tuning() const
+{
+	if (const UFNDDataConfigSubsystem* ConfigPtr = Config.Get())
+	{
+		return ConfigPtr->GetTuning();
+	}
+	static const FDayTenTuning Fallback;
+	return Fallback;
+}
+
+bool UDTDisasterSubsystem::SameOverlay(const FDisasterOverlayState& A,
+	const FDisasterOverlayState& B)
+{
+	return A.Overlay == B.Overlay &&
+		A.TemperatureDirection == B.TemperatureDirection &&
+		FMath::IsNearlyEqual(A.FloodErosionPerDay, B.FloodErosionPerDay, 1e-5f) &&
+		FMath::IsNearlyEqual(A.EnvTemp, B.EnvTemp, 1e-3f);
+}
 
 void UDTDisasterSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -11,6 +31,7 @@ void UDTDisasterSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	// Ordering: the clock and the contract gate must exist before we subscribe.
 	Collection.InitializeDependency<UFNDClockSubsystem>();
 	Collection.InitializeDependency<UFNDContractsSubsystem>();
+	Collection.InitializeDependency<UFNDDataConfigSubsystem>();
 
 	UWorld* World = GetWorld();
 	if (!World)
@@ -19,12 +40,13 @@ void UDTDisasterSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 
 	Contracts = World->GetSubsystem<UFNDContractsSubsystem>();
+	Config = World->GetSubsystem<UFNDDataConfigSubsystem>();
 	if (UFNDClockSubsystem* Clock = World->GetSubsystem<UFNDClockSubsystem>())
 	{
 		TimeSliceHandle = Clock->OnTimeSlice.AddUObject(this, &UDTDisasterSubsystem::HandleTimeSlice);
 
-		// Seed IF-2 at the current tick so consumers never read an empty snapshot
-		// before the first tick arrives.
+		// Seed IF-2 and the overlay at the current tick so consumers never read
+		// an empty snapshot before the first tick arrives.
 		PublishFromSlice(Clock->GetCurrentSlice());
 	}
 	else
@@ -48,6 +70,7 @@ void UDTDisasterSubsystem::Deinitialize()
 	}
 
 	Contracts.Reset();
+	Config.Reset();
 	Super::Deinitialize();
 }
 
@@ -67,7 +90,10 @@ void UDTDisasterSubsystem::HandleTimeSlice(const FGameTimeSlice& Slice)
 
 void UDTDisasterSubsystem::PublishFromSlice(const FGameTimeSlice& Slice)
 {
-	LastSnapshot = BuildSnapshot(Slice, ExternalEnvTemp);
+	const FDisasterOverlayState PreviousOverlay = CurrentOverlay;
+	CurrentOverlay = DTDisasterOverlay::Evaluate(Slice, Tuning());
+	const float EnvTemp = bUseExternalEnvTemp ? ExternalEnvTemp : CurrentOverlay.EnvTemp;
+	LastSnapshot = BuildSnapshot(Slice, EnvTemp);
 
 	UFNDContractsSubsystem* ContractsPtr = Contracts.Get();
 	if (!ContractsPtr)
@@ -79,4 +105,9 @@ void UDTDisasterSubsystem::PublishFromSlice(const FGameTimeSlice& Slice)
 	// Producer id comes from the single source of truth in FNDContractsTypes,
 	// never a duplicated string literal. The gate rejects any other publisher.
 	ContractsPtr->PublishIF2(LastSnapshot, IFExpectedProducer(EIFKind::IF2_Disaster));
+
+	if (!SameOverlay(PreviousOverlay, CurrentOverlay))
+	{
+		OnDisasterOverlayChanged.Broadcast(CurrentOverlay);
+	}
 }

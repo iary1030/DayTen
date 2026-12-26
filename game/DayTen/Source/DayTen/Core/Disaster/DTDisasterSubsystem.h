@@ -4,9 +4,14 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "../../FND/Clock/FNDClockSubsystem.h"
 #include "DTDisasterPhase.h"
+#include "DTDisasterOverlay.h"
 #include "DTDisasterSubsystem.generated.h"
 
 class UFNDContractsSubsystem;
+class UFNDDataConfigSubsystem;
+
+/** Broadcast on overlay change for CORE-City and PRES-VFX (06 GDD section 4). */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnDisasterOverlayChanged, const FDisasterOverlayState&);
 
 /**
  * Logical module CORE-Disaster: the sole producer of IF-2.
@@ -27,13 +32,21 @@ public:
 
 	/** Last published snapshot, for UI/debug read-back. Consumers should use IF-2. */
 	const FIF2DisasterState& GetLastSnapshot() const { return LastSnapshot; }
+	const FDisasterOverlayState& GetOverlay() const { return CurrentOverlay; }
 
 	/**
-	 * Environment temperature is supplied by CORE-Survival (the real owner).
-	 * CORE-Disaster does not simulate temperature; it only mirrors the value
-	 * into IF-2.env.temp so the HUD has a single read point.
+	 * Test/debug hook: override the overlay-derived IF-2.env.temp with a value
+	 * supplied by CORE-Survival. Without this override, EnvTemp comes from the
+	 * Data Layer overlay (06 GDD section 4).
 	 */
-	void SetEnvironmentTemperature(float InTemp) { ExternalEnvTemp = InTemp; }
+	void SetEnvironmentTemperature(float InTemp)
+	{
+		ExternalEnvTemp = InTemp;
+		bUseExternalEnvTemp = true;
+	}
+	void ClearEnvironmentTemperatureOverride() { bUseExternalEnvTemp = false; }
+
+	FOnDisasterOverlayChanged OnDisasterOverlayChanged;
 
 	/** Pure snapshot builder, exposed so tests need no world. */
 	static FIF2DisasterState BuildSnapshot(const FGameTimeSlice& Slice, float EnvTemp);
@@ -41,9 +54,14 @@ public:
 private:
 	void HandleTimeSlice(const FGameTimeSlice& Slice);
 	void PublishFromSlice(const FGameTimeSlice& Slice);
+	const FDayTenTuning& Tuning() const;
+	static bool SameOverlay(const FDisasterOverlayState& A, const FDisasterOverlayState& B);
 
 	FDelegateHandle TimeSliceHandle;
 	TWeakObjectPtr<UFNDContractsSubsystem> Contracts;
+	TWeakObjectPtr<UFNDDataConfigSubsystem> Config;
 	FIF2DisasterState LastSnapshot;
+	FDisasterOverlayState CurrentOverlay;
 	float ExternalEnvTemp = 0.0f;
+	bool bUseExternalEnvTemp = false;
 };
