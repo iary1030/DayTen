@@ -151,13 +151,15 @@
 ### 3.3 Sprint 04 Backlog（Epic 4 · Slice D 主链）
 
 > **冲刺目标**：补齐吞噬成长、尸潮/城市/终局接缝，把 Sprint 03 的完整社会模拟接入主玩法闭环。按用户指示分批推进，**先做 CORE-Growth 吞噬 ×2 曲线**。
-> **当前批次**：Story 4.1a + 4.1b（CORE-Growth 吞噬曲线 + 觉醒状态机）——**均已收口**，待合并入库。
+> **当前批次**：Story 4.1a + 4.1b + 4.2（CORE-Growth 吞噬曲线/觉醒状态机 + IF-1/覆盖层/IF-3/终局接缝）——**均已收口**，4.1a+4.1b 已入库（`61896fd`），4.2 待入库。
 
 | # | Story | 主要工作 | 点 | 状态 / 验收标准（DoD） |
 |---|---|---|---:|---|
 | 4.1a | CORE-Growth 吞噬 ×2 曲线主链 | 纯逻辑层 `DTGrowthTypes.h` / `DTGrowthLogic.h/.cpp` + `UDTGrowthSubsystem`；`F(n)=10×2^(n−1)`（复用 `FDayTenMath`）、折算衰减 `0.5^Δ`、吞噬对象对称（人类/非变异按 0 级）、R-1 玩家锁定免疫、归属去重、0 级不掉/N 级掉 L(N)、IF-6 `enemy.level[]` push-only | 5 | ✅ **PASS（2026-12-25 12:47）**：UE 5.5.4 Build PASS；Automation **14/14 PASS**（新增 `DayTen.Core.Growth.DevourCurveAndDecay`、`DevourTransactionAndIf6Push`）；`GIsCriticalError=0`，`EXIT CODE: 0`；无 `maxLevel` 字段（static_assert 验证）；合规门 6/6 + 全仓 PASS |
 | 4.1b | CORE-Growth 觉醒状态机 p(t) | `p(t)=0.001%+(1%−0.001%)×(1−e^(−0.05t))`，固定游戏时间步 0.1 日 Bernoulli（不随 FPS 漂移），丧尸/变异觉醒池各 4 个攻击向 tag 不含搞笑异能，产出 `enemy.awakened[]` 4 字段 + 必掉晶核事件 | 3 | ✅ **PASS（2026-12-26 10:31）**：UE 5.5.4 Build PASS；Automation **16/16 PASS**（新增 `DayTen.Core.Growth.AwakeningRateAndFixedStep`、`AwakeningPushAndPools`）；粗/细帧切片确定性一致；`GIsCriticalError=0`，`EXIT CODE: 0`；合规门 6/6 + 全仓 PASS |
-| 4.2 | CORE-Horde IF-1 + 三灾 Data Layer 覆盖层 + CORE-City IF-3 + 终局接缝 | 尸潮方向/方位角、天灾覆盖、城市重建度/结构完整度、全地图收复通关 | 8 | ⏳ 待派活 |
+| 4.2 | CORE-Horde IF-1 + 三灾 Data Layer 覆盖层 + CORE-City IF-3 + 终局接缝 | 尸潮方向/方位角、天灾覆盖、城市重建度/结构完整度、全地图收复通关 | 8 | ✅ **PASS（2026-12-26 10:55）**：UE 5.5.4 Build PASS；Automation **19/19 PASS**（新增 `CycleAzimuthAndIntensity` / `OverlayBoundaries` / `RebuildTiersAndEndgame`）；`GIsCriticalError=0`，`EXIT CODE: 0`；合规门 6/6 + 全仓 PASS |
+
+> **4.2 工程初值待标定登记（非阻塞，待 Slice D playtest / 策划补规格）**：①尸潮强度档阈值 `<0.60 Weak / <0.85 Medium / ≥0.85 Strong`（05 GDD 未规定）；②`LevelCapRegion` 的 recoveredTier 取 S3 据点数 0..6（07 GDD §3.3 曾写「S2/S3 安全区」，如改双档需回写 GDD）；③`EnvTemp` 基准 38、±2/日、钳制 34~42（06 GDD 36/40 为示意单位）；④尸潮 Assault 期间结构削减 10 点/日；⑤源码树无 `ResolveLethal` 符号，CORE-Endgame 已在头文件注释登记与 CORE-Survival 致命漏斗的接入位置。
 | 4.3 | 饱和遥测 + p95 收敛 + 四旋钮同源检查 | RTX 3060 / R5 5600，1080p 高画质 p95；四旋钮集中 `FDayTenTuning` 核对 | 5 | ⏳ 待派活（需 Content/cook 与真实负载） |
 
 > **4.1a 编译踩坑留痕**：`growth_transaction.spec.cpp:52` 误用 `FEntityId::IsValid()`（该结构只有 `uint64 Value` 与 `operator==/!=`），连带 `TestTrue` 报 C2661；改为 `ConsumedBy == FEntityId()` 后复验全绿。至此 UE 5.5 / 工程 API 三类坑已全部登记于 `VERSION.md` §5.1。

@@ -72,7 +72,7 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 | Spike | 内容 | 状态 |
 |---|---|---|
 | Spike-1 | 群集 AI：MassEntity/StateTree + GAS；失败回退自研轻量 Agent + HISM | ⏳ 未开始（Sprint 01+ 实测） |
-| Spike-2 | UE5 版本钉定 / 通用 API 兼容矩阵 | ✅ **已完成** —— 钉定 5.5.4，First Build PASS（本文 + ADR-006）；DayTenEditor 编译通过、自动化单测累计 **16/16 PASS**（2026-12-26 10:31，EXIT CODE 0，见 §5.1） |
+| Spike-2 | UE5 版本钉定 / 通用 API 兼容矩阵 | ✅ **已完成** —— 钉定 5.5.4，First Build PASS（本文 + ADR-006）；DayTenEditor 编译通过、自动化单测累计 **19/19 PASS**（2026-12-26 10:55，EXIT CODE 0，见 §5.1） |
 | Spike-3 | Nanite 骨骼网格（群集渲染路径） | ⏳ 未开始 |
 | Spike-4 | MVVM 插件 vs 自研 UObject ViewModel | ⏳ 未开始（当前按自研） |
 | Spike-5 | 软件 Lumen 回退画质 | ⏳ 未开始 |
@@ -90,6 +90,7 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 | **Sprint 03 Epic 3（2026-12-25 12:14）** | **12** | **12/12 PASS** | 新增 3 个 `DayTen.Core.Social.*`：代理池/稀疏关系/记忆/32 桶、六大行为/背叛因果、IF 独立性/D38 单异能；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 04 Story 4.1a（2026-12-25 12:47）** | **14** | **14/14 PASS** | 新增 2 个 `DayTen.Core.Growth.*`：10×2^(n−1) 曲线与折算衰减、R-1 免疫/归属去重/0 级不掉/IF-6 push-only；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 04 Story 4.1b（2026-12-26 10:31）** | **16** | **16/16 PASS** | 新增 2 个 `DayTen.Core.Growth.*`：`AwakeningRateAndFixedStep`（p(t)、0.1 日固定步、第 35 日门、粗/细帧切片确定性、资格过滤、单次觉醒）与 `AwakeningPushAndPools`（两池隔离/无搞笑、4 字段 IF-6 push、必掉晶核等级、不跳级）；`GIsCriticalError=0`，`EXIT CODE: 0` |
+| **Sprint 04 Story 4.2（2026-12-26 10:55）** | **19** | **19/19 PASS** | 新增 3 个 `DayTen.Core.Horde.CycleAzimuthAndIntensity`、`DayTen.Core.Disaster.OverlayBoundaries`、`DayTen.Core.City.RebuildTiersAndEndgame`：IF-1 尸潮 35/45/55 与方位角锁定、三灾 Data Layer 覆盖层 34 日边界、IF-3 S0–S3 重建/三来源结构削减、双条件胜利与 R-3 死亡；`GIsCriticalError=0`，`EXIT CODE: 0` |
 
 **UE 5.5 API 实测注意**：`FGameplayTag(FName)` 构造函数为 protected（C2248），须用 `FGameplayTag::RequestGameplayTag(...)`；`TArray` 无 `GetCapacity()`（C2039），元素容量接口为 `Max()`；`FEntityId`（`FNDContractsTypes.h:15`）无 `IsValid()`，判空用 `== FEntityId()`。
 

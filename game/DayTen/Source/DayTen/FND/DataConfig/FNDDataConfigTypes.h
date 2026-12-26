@@ -89,6 +89,32 @@ struct FDayTenTuning
 	double NpcRaidTrustDelta = -0.20;
 	double NpcRaidHatredDelta = 0.25;
 	double NpcRaidMemoryStrength = 0.60;
+
+	// ---- CORE-Horde (05 GDD sections 3.1-3.4, 5) --------------------------
+	int32 HordeFirstDay = 35;                 // first horde at day 35
+	int32 HordeIntervalDays = 10;             // P_horde: 35, 45, 55...
+	double HordeWarnAheadDays = 1.0;          // WARN_AHEAD; azimuth locks here
+	double HordeAssaultDays = 0.3;            // D_night night assault window
+	// Engineering intensity thresholds on HordeScaleFactor (05 GDD does not
+	// fix numeric cutoffs; pending playtest calibration in Slice D).
+	double HordeIntensityWeakMax = 0.60;      // scale < 0.60 -> Weak
+	double HordeIntensityMediumMax = 0.85;    // scale < 0.85 -> Medium, else Strong
+
+	// ---- CORE-Disaster overlay (06 GDD sections 3.1-3.2, 4) ---------------
+	double DisasterTempBase = 38.0;           // illustrative body-temp index midpoint
+	double DisasterTempRatePerDay = 2.0;      // r_temp: +/-2 units per game day
+	double DisasterTempFloor = 34.0;          // T_floor clamp
+	double DisasterTempCeil = 42.0;           // T_ceil clamp
+	double DisasterFloodErosionPerDay = 5.0;  // E_flood: 5 integrity/game day
+
+	// ---- CORE-City / CORE-Endgame (07 GDD sections 3.2-4, 5; 08 GDD) -----
+	int32 CitySiteCount = 6;                  // SITE_00..SITE_05 (fictional)
+	double CityRecoverThresholdS1 = 0.30;     // REC_tier[] = 0/30/60/100%
+	double CityRecoverThresholdS2 = 0.60;
+	double CityRecoverThresholdS3 = 1.00;
+	double CityMaxIntegrity = 100.0;          // INT_max
+	double CityHordeAssaultDamagePerDay = 10.0; // IF-1 Assault integrity drain
+	double CityVictoryEpsilon = 1e-6;         // rebuildRate >= 1 - eps
 };
 
 /** D47 cost is two independent stacks; the primer can never offset the body. */
