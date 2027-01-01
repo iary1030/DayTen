@@ -31,6 +31,8 @@ struct FDeathContext
 	double RelevantValue = 0.0;
 	FEntityId SourceId;
 	uint64 Tick = 0;
+	/** Optional combat source level for E05/E06/E11; -1 when unknown (not an IF). */
+	int32 SourceEnemyLevel = -1;
 };
 
 /** Mutable survival state owned exclusively by CORE-Survival. */

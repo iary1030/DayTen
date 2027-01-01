@@ -5,6 +5,7 @@
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "../Achievements/DTAchievementsLogic.h"
 #include "../../DayTen.h"
 
 namespace
@@ -621,14 +622,14 @@ namespace DTMetaPersistenceLogic
 		return FString::Printf(
 			TEXT("{\"version\":%d,\"runId\":%s,\"day\":%d,\"tick\":%llu,")
 			TEXT("\"death\":{\"causeTag\":%s,\"day\":%d,\"phase\":%s,\"phaseDay\":%d,")
-			TEXT("\"relevantValue\":%.17g,\"sourceId\":%llu,\"tick\":%llu},")
+			TEXT("\"relevantValue\":%.17g,\"sourceId\":%llu,\"tick\":%llu,\"sourceEnemyLevel\":%d},")
 			TEXT("\"stats\":{\"kills\":%d,\"sitesRecovered\":%d,\"suppliesConsumed\":%d}}"),
 			Run.Version, *JsonString(Run.RunId), Run.Day,
 			static_cast<unsigned long long>(Run.Tick),
 			*JsonString(D.CauseTag.ToString()), D.Day, *JsonString(D.Phase.ToString()),
 			D.PhaseDay, D.RelevantValue,
 			static_cast<unsigned long long>(D.SourceId.Value),
-			static_cast<unsigned long long>(D.Tick),
+			static_cast<unsigned long long>(D.Tick), D.SourceEnemyLevel,
 			Run.Stats.Kills, Run.Stats.SitesRecovered, Run.Stats.SuppliesConsumed);
 	}
 
@@ -657,6 +658,8 @@ namespace DTMetaPersistenceLogic
 			Run.DeathContext.SourceId = FEntityId(
 				GetUInt64(*Death, TEXT("sourceId"), 0ULL, bPresent));
 			Run.DeathContext.Tick = GetUInt64(*Death, TEXT("tick"), 0ULL, bPresent);
+			Run.DeathContext.SourceEnemyLevel = GetInt(
+				*Death, TEXT("sourceEnemyLevel"), -1, bPresent);
 		}
 		if (const DTMetaJson::FValue* Stats = Root.Find(TEXT("stats")))
 		{
@@ -879,10 +882,7 @@ bool FDTMetaStore::CommitRunEnd(const FString& RunId, const FDeathContext& Death
 	Updated.WriteSeq = Meta.WriteSeq + 1;
 	Updated.TotalRuns = Meta.TotalRuns + 1;
 	Updated.TotalSurvivedDays = Meta.TotalSurvivedDays + FMath::Max(0, SurvivedDays);
-	Updated.Counters.TotalKills += Stats.Kills;
-	Updated.Counters.TotalCollectedDays += Stats.SuppliesConsumed;
-	Updated.Counters.TotalDeaths += bVictory ? 0 : 1;
-	Updated.Counters.TotalVictories += bVictory ? 1 : 0;
+	DTAchievementsLogic::ApplyRunStatsToCounters(Updated.Counters, Stats, bVictory);
 
 	if (!EndingId.IsEmpty())
 	{
@@ -901,6 +901,27 @@ bool FDTMetaStore::CommitRunEnd(const FString& RunId, const FDeathContext& Death
 			Entry.Day = DeathContext.Day;
 			Entry.UnlockedAtEpoch = FDateTime::UtcNow().GetTicks();
 			Updated.CodexUnlocked.Add(MoveTemp(Entry));
+		}
+	}
+
+	// Unified end-of-run achievement settlement before the single atomic commit.
+	// Pure meta display only: never writes gameplay values, buffs or IF fields.
+	const int64 NowEpoch = FDateTime::UtcNow().GetTicks();
+	const TArray<FMetaAchievementRecord> Newly = DTAchievementsLogic::EvaluateAchievements(
+		Updated, Run, NowEpoch);
+	for (const FMetaAchievementRecord& Record : Newly)
+	{
+		Updated.Achievements.Add(Record);
+	}
+	if (!Newly.IsEmpty())
+	{
+		UE_LOG(LogDayTen, Display,
+			TEXT("META-Persistence: achievements unlocked=%d total=%d/%d"),
+			Newly.Num(), Updated.Achievements.Num(), DTAchievementsLogic::Count());
+		for (const FMetaAchievementRecord& Record : Newly)
+		{
+			UE_LOG(LogDayTen, Display, TEXT("META-Persistence: achievement unlocked %s"),
+				*Record.AchId);
 		}
 	}
 
@@ -951,6 +972,15 @@ bool FDTMetaStore::UnlockEnding(const FString& EndingId, const FDeathContext& De
 	Entry.Day = DeathContext.Day;
 	Entry.UnlockedAtEpoch = FDateTime::UtcNow().GetTicks();
 	Updated.CodexUnlocked.Add(MoveTemp(Entry));
+	// Event-driven E-category achievement settlement in the same atomic commit.
+	FRunSlot EventRun;
+	EventRun.DeathContext = DeathContext;
+	const TArray<FMetaAchievementRecord> Newly =
+		DTAchievementsLogic::EvaluateAchievements(Updated, EventRun, Entry.UnlockedAtEpoch);
+	for (const FMetaAchievementRecord& Record : Newly)
+	{
+		Updated.Achievements.Add(Record);
+	}
 	return SaveMeta(Updated, OutError);
 }
 

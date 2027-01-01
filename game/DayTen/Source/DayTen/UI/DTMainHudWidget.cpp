@@ -83,7 +83,11 @@ void UDTMainHudWidget::PushLinesToTextBlocks()
 	if (BottomLeftText)  { BottomLeftText->SetText(FText::FromString(CityLine)); }
 	if (BottomRightText) { BottomRightText->SetText(FText::FromString(HordeLine)); }
 	if (BottomObjectiveText) { BottomObjectiveText->SetText(FText::FromString(ObjectiveLine)); }
-	if (BottomHintText) { BottomHintText->SetText(FText::FromString(InteractionLine + TEXT("  |  ") + SpaceLine)); }
+	if (BottomHintText)
+	{
+		BottomHintText->SetText(FText::FromString(
+			InteractionLine + TEXT("  |  ") + SpaceLine + TEXT("  |  [C] ACHIEVEMENTS")));
+	}
 }
 
 void UDTMainHudWidget::NativeConstruct()
@@ -290,7 +294,7 @@ void UDTMainHudWidget::RefreshWarningLine()
 	}
 	else
 	{
-		WarningLine = TEXT("S1 READY  [WASD MOVE] [MOUSE LOOK]");
+		WarningLine = TEXT("S1 READY  [WASD MOVE] [MOUSE LOOK] [C] ACHIEVEMENTS");
 	}
 }
 

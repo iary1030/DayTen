@@ -160,7 +160,8 @@ void UDTSurvivalSubsystem::HandleTimeSlice(const FGameTimeSlice& Slice)
 	OnStateChanged.Broadcast(State);
 }
 
-bool UDTSurvivalSubsystem::ResolveLethal(FName CauseTag, FEntityId SourceId, double RelevantValue)
+bool UDTSurvivalSubsystem::ResolveLethal(FName CauseTag, FEntityId SourceId,
+	double RelevantValue, int32 InEnemyLevelHint)
 {
 	if (State.bDead)
 	{
@@ -180,11 +181,13 @@ bool UDTSurvivalSubsystem::ResolveLethal(FName CauseTag, FEntityId SourceId, dou
 	Death.RelevantValue = RelevantValue;
 	Death.SourceId = SourceId;
 	Death.Tick = Slice.TickEnd;
+	Death.SourceEnemyLevel = InEnemyLevelHint;
 
 	UE_LOG(LogDayTen, Display,
-		TEXT("CORE-Survival: lethal cause=%s day=%d phase=%s phaseDay=%d value=%.3f src=%llu"),
+		TEXT("CORE-Survival: lethal cause=%s day=%d phase=%s phaseDay=%d value=%.3f src=%llu level=%d"),
 		*Death.CauseTag.ToString(), Death.Day, *Death.Phase.ToString(), Death.PhaseDay,
-		Death.RelevantValue, static_cast<unsigned long long>(SourceId.Value));
+		Death.RelevantValue, static_cast<unsigned long long>(SourceId.Value),
+		Death.SourceEnemyLevel);
 
 	OnStateChanged.Broadcast(State);
 	if (UDTEndgameSubsystem* EndgamePtr = Endgame.Get())

@@ -34,7 +34,8 @@ public:
 	const FDayTenTuning& Tuning() const;
 
 	/** Unified fatal funnel (idempotent); captures FDeathContext then routes R-3. */
-	bool ResolveLethal(FName CauseTag, FEntityId SourceId, double RelevantValue = 0.0);
+	bool ResolveLethal(FName CauseTag, FEntityId SourceId, double RelevantValue = 0.0,
+		int32 InEnemyLevelHint = -1);
 
 	/** Combat damage; a non-positive HP result funnels through ResolveLethal. */
 	bool ApplyDamage(double Amount, FName CauseTag, FEntityId SourceId);

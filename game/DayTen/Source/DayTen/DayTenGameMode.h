@@ -6,6 +6,7 @@
 
 class UDTMainHudWidget;
 class UDTEndingWidget;
+class UDTAchievementsWidget;
 class UDTSurvivalSubsystem;
 class UDTEndgameSubsystem;
 struct FDTSurvivalState;
@@ -39,6 +40,8 @@ private:
 	void HandleRunFailed();
 	void HandleVictory();
 	void PollEndingRestart();
+	void PollAchievementsPanel();
+	void CloseAchievementsPanel();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UDTMainHudWidget> ActiveHud;
@@ -46,10 +49,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UDTEndingWidget> ActiveEnding;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UDTAchievementsWidget> ActiveAchievements;
+
 	TWeakObjectPtr<UDTSurvivalSubsystem> Survival;
 	TWeakObjectPtr<UDTEndgameSubsystem> Endgame;
 	FDelegateHandle SurvivalHandle;
 	FDelegateHandle RunFailedHandle;
 	FDelegateHandle VictoryHandle;
 	bool bWasEnterPressed = false;
+	bool bWasCPressed = false;
+	bool bWasEscPressed = false;
 };
