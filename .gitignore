@@ -35,3 +35,6 @@ build_log.txt
 *.zip
 *.tmp
 *.log
+
+# --- Minimal bootstrap map is a project asset and must be versioned ---
+!game/DayTen/Content/Maps/L_DayTen_Minimal.umap
