@@ -161,7 +161,8 @@
 
 > **4.2 工程初值登记与 6 项裁决闭环（2027-01-01）**：用户「全部按 A」拍板 6 项策划裁决并已全部落地。①尸潮强度档由 `<0.60/<0.85` 语义倒挂修正为按敌方最高等级 `maxLevel <= 4 Weak / 5–7 Medium / >= 8 Strong`（旋钮 `HordeIntensityWeakMax=4.0` / `HordeIntensityMediumMax=7.0`），与数量系数 `HordeScaleFactor` 解耦，代码与 05 GDD §3.3/§4/§5 一致；②`recoveredTier = recoveredSites = S3 据点数 0..6` 已回写 07 GDD §3.3（上限 18、仅限生成）；③`EnvTemp` 基准 38、越界 36/40、钳制 34/42、±2 无量纲单位/游戏日，已回写 06 GDD §3.2/§4 + UX S1；④尸潮 Assault 结构削减 10 点/游戏日、单次 0.3 日 = 3 点，20~25 列为 Slice D 标定候选，已回写 07 GDD §4/§8-1；⑤源码树无 `ResolveLethal` 符号，CORE-Endgame 已在头文件注释登记与 CORE-Survival 致命漏斗的接入位置。R1–R5 既有口径残留（概念 `°C/min`、D45「生存数值 4 项」等）已清理，三类旧措辞全量扫描零命中。
 | 4.3a | 饱和遥测 + 四旋钮同源检查 | `FNDTelemetryLogic::EvaluateFourKnobs` / `Summarize`；`tests/ci/knob_single_source_check.sh` 同源门禁；裁决 #2 强度档代码落地 | 3 | ✅ **PASS（2027-01-01 10:54）**：UE 5.5.4 Build **38/38 action、BUILD_EXIT=0**；Automation **20/20 PASS**（新增 `DayTen.FND.DataConfig.FourKnobSameSourceAndSaturation`），`GIsCriticalError=0`，`EXIT CODE: 0`；合规门自检 6/6 + 全仓 PASS、旋钮同源自检 3/3 + 全仓 PASS |
-| 4.3b | p95 收敛 | RTX 3060 / R5 5600，1080p 高画质 p95 实测与调优 | 2 | ⏳ 后置（需 Content/cook 与真实负载；Story 2.5 / Spike-6 playtest 同批执行） |
+| 4.3b | p95 收敛 | RTX 3060 / R5 5600，1080p 高画质 p95 实测与调优 | 2 | ⏳ 待实测（最小 Content/Cook 与首个可玩 Slice 已具备 GPU 裸 exe 运行条件，待铺开真实场景负载后同 Story 2.5 / Spike-6 playtest 执行） |
+| 5.1 | 首个可玩 Content + S1 HUD 接入 | `ADayTenPawn` 可交互移动、S1 HUD 动态 WidgetTree 上屏消费真实 IF-1/2/3、`L_PlayableSlice.umap` 与 `DayTen.Playable.BootstrapSmoke` | 5 | ✅ **PASS（2027-01-01 13:09）**：UE 5.5.4 Build `EXIT=0`；Automation **21/21 PASS**；GPU 裸 `DayTen.exe`（D3D12 SM5 / RTX 3060）`BARE_EXIT=0`，日志确认 Pawn/几何体/S1 HUD 与真实 IF 快照；合规门 6/6 + 旋钮同源 3/3 + 全仓 PASS；详见 `VERSION.md` §5.3 与 `docs/engine-reference/ue5/playable-slice-bootstrap.md` |
 
 > **4.1a 编译踩坑留痕**：`growth_transaction.spec.cpp:52` 误用 `FEntityId::IsValid()`（该结构只有 `uint64 Value` 与 `operator==/!=`），连带 `TestTrue` 报 C2661；改为 `ConsumedBy == FEntityId()` 后复验全绿。至此 UE 5.5 / 工程 API 三类坑已全部登记于 `VERSION.md` §5.1。
 

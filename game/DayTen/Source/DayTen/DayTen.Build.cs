@@ -19,6 +19,7 @@ public class DayTen : ModuleRules
 			"GameplayTags",
 			"GameplayTasks",
 			"EnhancedInput",
+			"InputCore",
 			"Niagara",
 			"UMG"
 		});
