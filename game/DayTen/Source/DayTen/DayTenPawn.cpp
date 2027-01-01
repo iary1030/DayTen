@@ -11,10 +11,13 @@
 #include "Core/Growth/DTGrowthSubsystem.h"
 #include "Core/Growth/DTGrowthTypes.h"
 #include "Core/Space/DTSpaceSubsystem.h"
+#include "Core/Survival/DTSurvivalSubsystem.h"
 #include "FND/Clock/FNDClockSubsystem.h"
 #include "DayTen.h"
 #include "Gameplay/DayTenEnemy.h"
 #include "Gameplay/DayTenLootItem.h"
+#include "Gameplay/DayTenSupplyItem.h"
+#include "Gameplay/DayTenSupplyTypes.h"
 
 namespace
 {
@@ -105,6 +108,34 @@ ADayTenLootItem* ADayTenPawn::FindNearestTouchable() const
 	return Best;
 }
 
+ADayTenSupplyItem* ADayTenPawn::FindNearestTouchableSupply() const
+{
+	ADayTenSupplyItem* Best = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	const FVector PawnLoc = GetActorLocation();
+	for (TActorIterator<ADayTenSupplyItem> It(GetWorld()); It; ++It)
+	{
+		ADayTenSupplyItem* Item = *It;
+		if (!Item || Item->bConsumed)
+		{
+			continue;
+		}
+		if (!DayTenSupplyLogic::IsWithinTouchRadius(
+			PawnLoc, Item->GetActorLocation(), Item->TouchRadius))
+		{
+			continue;
+		}
+		const double DistSq = static_cast<double>(FVector::DistSquared(
+			PawnLoc, Item->GetActorLocation()));
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Item;
+		}
+	}
+	return Best;
+}
+
 ADayTenLootItem* ADayTenPawn::FindStoredForbiddenItem() const
 {
 	for (TActorIterator<ADayTenLootItem> It(GetWorld()); It; ++It)
@@ -132,9 +163,15 @@ ADayTenLootItem* ADayTenPawn::FindSpringStoredItem() const
 void ADayTenPawn::PollInteraction(APlayerController* PC)
 {
 	UDTSpaceSubsystem* Space = GetSpaceSubsystem();
-	ADayTenLootItem* Nearest = FindNearestTouchable();
+	ADayTenSupplyItem* NearestSupply = FindNearestTouchableSupply();
+	ADayTenLootItem* Nearest = NearestSupply ? nullptr : FindNearestTouchable();
 
-	if (Nearest)
+	if (NearestSupply)
+	{
+		InteractionHint = FString::Printf(TEXT("%s %s"),
+			NearestSupply->GetPromptLine(), *NearestSupply->Label);
+	}
+	else if (Nearest)
 	{
 		InteractionHint = FString::Printf(TEXT("%s %s (%s)"),
 			Nearest->GetPromptVerb(), *Nearest->Label, Nearest->GetKindName());
@@ -158,7 +195,28 @@ void ADayTenPawn::PollInteraction(APlayerController* PC)
 
 	if (bE && !bWasEPressed)
 	{
-		if (!Nearest || !Space)
+		if (NearestSupply)
+		{
+			UDTSurvivalSubsystem* Survival = GetWorld()
+				? GetWorld()->GetSubsystem<UDTSurvivalSubsystem>() : nullptr;
+			const double Amount = NearestSupply->RestoreAmount();
+			const bool bRestored = Survival && (NearestSupply->SupplyKind == ESupplyKind::Water
+				? Survival->RestoreThirst(Amount) : Survival->RestoreSatiation(Amount));
+			if (bRestored)
+			{
+				NearestSupply->MarkConsumed();
+				InteractionHint = FString::Printf(TEXT("CONSUMED %s (+%.0f%%)"),
+					*NearestSupply->Label, Amount * 100.0);
+				UE_LOG(LogDayTen, Display,
+					TEXT("DayTenPawn: consumed supply %s kind=%s amount=%.2f"),
+					*NearestSupply->Label, NearestSupply->GetKindName(), Amount);
+			}
+			else
+			{
+				InteractionHint = TEXT("SUPPLY UNAVAILABLE");
+			}
+		}
+		else if (!Nearest || !Space)
 		{
 			InteractionHint = TEXT("OUT OF TOUCH RANGE");
 			UE_LOG(LogDayTen, Verbose, TEXT("DayTenPawn: E refused (no unstored loot in touch radius)"));
