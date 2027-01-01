@@ -50,6 +50,8 @@ public:
 	int32 GetForbiddenVfxRequestCount() const { return VfxGuard.GetEmittedVfxCount(); }
 
 	// ---- Spring space ----------------------------------------------------
+	/** D22: player touch-lock, mutually exclusive with hostile claims. */
+	bool TryAcquireTouchClaim(FEntityId EntityId);
 	bool TryTouchCollect(FEntityId EntityId);
 	bool TryMindExtract(FEntityId EntityId);
 	void AdvanceSpringGrowth(double GameDays, double UnitsPerGameDay);

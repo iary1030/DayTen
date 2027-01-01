@@ -5,7 +5,9 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "../DayTen.h"
+#include "../DayTenPawn.h"
 
 namespace
 {
@@ -67,6 +69,8 @@ void UDTMainHudWidget::BuildWidgetTree()
 		FVector2D(1.0f, 1.0f), FVector2D(1.0f, 1.0f), FVector2D(1.0f, 1.0f), FVector2D(-18.0f, -18.0f));
 	BottomObjectiveText = MakeSlotText(WidgetTree, RootCanvas, TEXT("S1BottomObjective"),
 		FVector2D(0.5f, 1.0f), FVector2D(0.5f, 1.0f), FVector2D(0.5f, 1.0f), FVector2D(0.0f, -18.0f));
+	BottomHintText = MakeSlotText(WidgetTree, RootCanvas, TEXT("S1BottomHint"),
+		FVector2D(0.5f, 1.0f), FVector2D(0.5f, 1.0f), FVector2D(0.5f, 1.0f), FVector2D(0.0f, -44.0f));
 
 	PushLinesToTextBlocks();
 }
@@ -79,6 +83,7 @@ void UDTMainHudWidget::PushLinesToTextBlocks()
 	if (BottomLeftText)  { BottomLeftText->SetText(FText::FromString(CityLine)); }
 	if (BottomRightText) { BottomRightText->SetText(FText::FromString(HordeLine)); }
 	if (BottomObjectiveText) { BottomObjectiveText->SetText(FText::FromString(ObjectiveLine)); }
+	if (BottomHintText) { BottomHintText->SetText(FText::FromString(InteractionLine + TEXT("  |  ") + SpaceLine)); }
 }
 
 void UDTMainHudWidget::NativeConstruct()
@@ -95,11 +100,13 @@ void UDTMainHudWidget::NativeConstruct()
 			IF1Handle = Gate->OnIF1Changed.AddUObject(this, &UDTMainHudWidget::HandleIF1Changed);
 			IF2Handle = Gate->OnIF2Changed.AddUObject(this, &UDTMainHudWidget::HandleIF2Changed);
 			IF3Handle = Gate->OnIF3Changed.AddUObject(this, &UDTMainHudWidget::HandleIF3Changed);
+			IF4Handle = Gate->OnIF4Changed.AddUObject(this, &UDTMainHudWidget::HandleIF4Changed);
 
 			// Prime every line from the live IF snapshots published by CORE-*.
 			HandleIF1Changed(Gate->GetIF1());
 			HandleIF2Changed(Gate->GetIF2());
 			HandleIF3Changed(Gate->GetIF3());
+			HandleIF4Changed(Gate->GetIF4());
 		}
 	}
 
@@ -107,11 +114,31 @@ void UDTMainHudWidget::NativeConstruct()
 	RefreshHordeLine();
 	RefreshWarningLine();
 	RefreshObjectiveLine();
+	RefreshSpaceLine();
 	PushLinesToTextBlocks();
 
 	UE_LOG(LogDayTen, Display,
-		TEXT("S1 HUD constructed: %s | %s | %s"),
-		*WarningLine, *DisasterLine, *CityLine);
+		TEXT("S1 HUD constructed: %s | %s | %s | %s | %s"),
+		*WarningLine, *DisasterLine, *CityLine, *SpaceLine, *InteractionLine);
+}
+
+void UDTMainHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	// Read-only presenter pull of the transient interaction hint; the widget
+	// never owns or mutates gameplay state.
+	APlayerController* PC = GetOwningPlayer();
+	ADayTenPawn* Pawn = PC ? Cast<ADayTenPawn>(PC->GetPawn()) : nullptr;
+	if (Pawn)
+	{
+		const FString& NewHint = Pawn->GetInteractionHint();
+		if (!NewHint.Equals(InteractionLine, ESearchCase::CaseSensitive))
+		{
+			InteractionLine = NewHint;
+			PushLinesToTextBlocks();
+		}
+	}
 }
 
 void UDTMainHudWidget::NativeDestruct()
@@ -121,10 +148,12 @@ void UDTMainHudWidget::NativeDestruct()
 		if (IF1Handle.IsValid()) { Gate->OnIF1Changed.Remove(IF1Handle); }
 		if (IF2Handle.IsValid()) { Gate->OnIF2Changed.Remove(IF2Handle); }
 		if (IF3Handle.IsValid()) { Gate->OnIF3Changed.Remove(IF3Handle); }
+		if (IF4Handle.IsValid()) { Gate->OnIF4Changed.Remove(IF4Handle); }
 	}
 	IF1Handle.Reset();
 	IF2Handle.Reset();
 	IF3Handle.Reset();
+	IF4Handle.Reset();
 	Contracts.Reset();
 
 	Super::NativeDestruct();
@@ -175,6 +204,28 @@ void UDTMainHudWidget::HandleIF3Changed(const FIF3CityState& Snapshot)
 	RefreshCityLine();
 	RefreshObjectiveLine();
 	PushLinesToTextBlocks();
+}
+
+void UDTMainHudWidget::HandleIF4Changed(const FIF4SpaceState& Snapshot)
+{
+	LastSpace = Snapshot;
+	RefreshSpaceLine();
+	PushLinesToTextBlocks();
+}
+
+void UDTMainHudWidget::RefreshSpaceLine()
+{
+	// D46: warn before the forbidden-space load threshold; never kill the run.
+	const bool bLoadWarning = LastSpace.ForbidCapacity > 0 &&
+		LastSpace.ForbidUsed >= LastSpace.ForbidCapacity - DTUiChannels::ForbidLoadWarningMarginSlots;
+	SpaceLine = FString::Printf(
+		TEXT("FORBID %d/%d %s | SPRING %d | LEVEL %d%s"),
+		LastSpace.ForbidUsed,
+		LastSpace.ForbidCapacity,
+		*DTUiChannels::YesNoShape(LastSpace.bTimeStopped),
+		LastSpace.SpringEntityCount,
+		LastSpace.SpaceLevel,
+		bLoadWarning ? TEXT(" | LOAD WARNING") : TEXT(""));
 }
 
 void UDTMainHudWidget::RefreshSurvivalLine()
