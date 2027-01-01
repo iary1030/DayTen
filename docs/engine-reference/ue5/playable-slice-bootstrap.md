@@ -10,13 +10,13 @@
 | --- | --- |
 | `game/DayTen/Source/DayTen/DayTenPawn.h/.cpp` | `ADayTenPawn`：胶囊碰撞 + 相机；WASD/方向键移动、鼠标视角；`BeginPlay` 打印准备日志 |
 | `game/DayTen/Source/DayTen/DayTenSiteBlock.h/.cpp` | `ADayTenSiteBlock`：构造函数预挂引擎 `/Engine/BasicShapes/Cube`，无自定义材质/HEX、无游戏状态 |
-| `game/DayTen/Source/DayTen/DayTenGameMode.h/.cpp` | 设 `DefaultPawnClass=ADayTenPawn`、`PlayerControllerClass=APlayerController`；`BeginPlay` 生成地面 + `SITE_00..SITE_05` 占位体并 `CreateWidget<UDTMainHudWidget>` + `AddToViewport()` |
+| `game/DayTen/Source/DayTen/DayTenGameMode.h/.cpp` | 设 `DefaultPawnClass=ADayTenPawn`、`PlayerControllerClass=APlayerController`；`BeginPlay` 优先加载地图持久化的地面 + `SITE_00..SITE_05`（按 `DayTenSliceGround` 标签检测，缺失时运行时兜底）并 `CreateWidget<UDTMainHudWidget>` + `AddToViewport()` |
 | `game/DayTen/Source/DayTen/UI/DTMainHudWidget.h/.cpp` | `NativeConstruct` 动态构建 `UCanvasPanel` + 6 个 `UTextBlock`（四角 T1、顶部 T3 预警、底部 T2 单一目标）；订阅 IF-1/IF-2/IF-3 委托，订阅时从实时快照刷新；全 ASCII 英文标签 + 形状条，零 HEX、不靠颜色单独编码 |
 | `game/DayTen/Source/DayTen/Tests/playable_bootstrap.spec.cpp` | 新增冒烟测试 `DayTen.Playable.BootstrapSmoke` |
 | `game/DayTen/Source/DayTen/DayTen.Build.cs` | 增加 `InputCore` 依赖（EKeys 轮询） |
 | `game/DayTen/Config/DefaultEngine.ini` | `EditorStartupMap` / `GameDefaultMap` 切到 `/Game/Maps/L_PlayableSlice.L_PlayableSlice`，保留 `GlobalDefaultGameMode=/Script/DayTen.DayTenGameMode` |
-| `game/DayTen/Content/Maps/L_PlayableSlice.umap` | 新增可玩地图资产（PlayerStart + 方向光 + 天空光；`.gitignore` 精确例外） |
-| `tools/ue/create_playable_slice_map.py` | 幂等建图脚本（重跑先清理托管 Actor 再重建保存） |
+| `game/DayTen/Content/Maps/L_PlayableSlice.umap` | 可玩地图资产：持久化地面 + `SITE_00..SITE_05` Cube 网格、PlayerStart、方向光、天空光（`.gitignore` 精确例外；P5-DIAG-DIVZERO 后由运行时生成升级为持久化网格） |
+| `tools/ue/create_playable_slice_map.py` | 幂等建图脚本：经 `SubobjectDataSubsystem.add_new_subobject` 持久化网格，规避引擎 `FSceneViewport` 除零缺陷 |
 | `.gitignore` | 追加 `!game/DayTen/Content/Maps/L_PlayableSlice.umap` |
 
 ### WorldSubsystem 核查结论
@@ -78,6 +78,6 @@ UFS 清单（`FinalCopyWin64_UFSFiles.txt`）包含 `GlobalShaderCache-PCD3D_SM5
 
 ## 5. 残留限制与工程备注
 
-1. **编辑器端网格 Actor 生成崩溃**：本 UE 5.5.4 安装中，Editor Python 经 `EditorActorSubsystem.spawn_actor_from_class` 生成任何携带 `UStaticMeshComponent` 的 Actor（包括原生 `AStaticMeshActor` 与 `ADayTenSiteBlock`）会触发 `EXCEPTION_INT_DIVIDE_BY_ZERO`（NullRHI 与 GPU 模式均复现，崩溃点 `LogActorFactory: Actor Factory attempting to spawn` 之后）。因此地图资产只持久化 PlayerStart 与两盏灯，地面与 6 个据点占位体由 `ADayTenGameMode::BeginPlay` 运行时生成；PIE 与 staged 独立运行均已验证正常。正式关卡制作前需排查引擎安装/ActorFactory 问题。
+1. **编辑器端网格 Actor 生成崩溃（P5-DIAG-DIVZERO 已定位并绕行）**：崩溃根因是引擎 `SceneViewport.cpp:1823` `FSceneViewport::EnqueueBeginRenderFrame` 对 `BufferedSlateHandles.Num()==0` 未做零守护，与用户配置和 Cube 资产无关。`tools/ue/create_playable_slice_map.py` 已升级为经 `SubobjectDataSubsystem.add_new_subobject` 持久化地面 + 6 个据点网格（带 `DayTenSliceGround`/`DayTenSliceSite` 标签），`ADayTenGameMode::BeginPlay` 检测到持久化几何时不再运行时重复生成；BuildCookRun / Automation 21/21 / GPU 裸 exe 全绿。详见 `docs/engine-reference/ue5/editor-python-mesh-crash-diagnosis.md`。
 2. **输入与 HUD**：移动与视角通过 `APlayerController` 键鼠轮询实现，未引入 EnhancedInput 资产；HUD 为 ASCII 英文 + 形状条，中文字形与正式 UI 资产留后续中文字体批次；S2 面板第 35 日前不创建。
 3. **合规**：全部据点名为虚构 `SITE_00..SITE_05`，零新增 HEX、零真实地名/坐标/外部地图源。

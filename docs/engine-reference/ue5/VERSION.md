@@ -114,7 +114,7 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 | Nanite 骨骼网格 | 未验证 | Spike-3 实测 |
 | 软件 Lumen 回退画质 | 未验证 | Spike-5 实测 |
 | AI 工具沙箱 dotnet 派生限制 | 仅影响 AI 沙箱内构建，不影响本机原生终端与日常开发 | 构建类命令在本机原生终端执行 |
-| Editor Python 生成携带 `UStaticMeshComponent` 的 Actor 崩溃（2027-01-01 实测） | 仅影响编辑器 Python 建图（NullRHI/GPU 均复现 `EXCEPTION_INT_DIVIDE_BY_ZERO`，崩溃于 `LogActorFactory` 之后）；运行时 C++ `BeginPlay` 生成与 PIE/staged 独立运行均正常 | `L_PlayableSlice.umap` 仅持久化 PlayerStart 与灯光，地面与 6 个据点占位体由 `ADayTenGameMode::BeginPlay` 运行时生成；正式关卡制作前排查本机引擎安装/ActorFactory |
+| Editor Python 生成携带 `UStaticMeshComponent` 的 Actor 崩溃（2027-01-01 实测，P5-DIAG-DIVZERO 已定位） | 仅影响编辑器经 ActorFactory 的建图路径（`EXCEPTION_INT_DIVIDE_BY_ZERO`）；与用户配置和 Cube 资产无关；运行时 C++/PIE/staged 独立运行均正常 | 根因是引擎 `SceneViewport.cpp:1823` `FSceneViewport::EnqueueBeginRenderFrame` 对 `BufferedSlateHandles.Num()==0` 未做零守护（反汇编 `UnrealEditor-Engine.dll+0x22C6B58` `idiv` 实证）。采用安全绕行：`tools/ue/create_playable_slice_map.py` 经 `SubobjectDataSubsystem.add_new_subobject` 持久化地面 + 6 个据点网格，`L_PlayableSlice.umap` 现含完整几何；详见 `docs/engine-reference/ue5/editor-python-mesh-crash-diagnosis.md` |
 
 ## 7. 回退路径
 

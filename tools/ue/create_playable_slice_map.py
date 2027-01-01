@@ -1,13 +1,16 @@
 """Idempotently create/save the minimal playable DayTen slice map.
 
-Contains PlayerStart, default directional and sky lights; the engine-Cube
-ground and six fictional site blocks SITE_00..SITE_05 are spawned at runtime
-by ADayTenGameMode::BeginPlay. No custom materials, no HEX, no real-world names
-or coordinates.
+Contains an engine-Cube ground, PlayerStart, six fictional site placeholder
+blocks labelled SITE_00..SITE_05 with tags DayTenSliceSite, and default
+directional and sky lights. No custom materials, no HEX, no real-world names or
+coordinates.
 
-Note: editor-side spawning of any UStaticMeshComponent-bearing actor hits an
-engine EXCEPTION_INT_DIVIDE_BY_ZERO in this UE 5.5.4 install, so persistent
-mesh actors cannot be authored by the editor Python script on this machine.
+UE 5.5.4 workaround: spawning AStaticMeshActor / any UStaticMeshComponent-bearing
+class through EditorActorSubsystem.spawn_actor_from_class triggers an engine
+EXCEPTION_INT_DIVIDE_BY_ZERO in FSceneViewport::EnqueueBeginRenderFrame
+(SceneViewport.cpp:1823, BufferedSlateHandles.Num()==0). Adding the
+StaticMeshComponent via SubobjectDataSubsystem.add_new_subobject on a plain
+AActor avoids the viewport render-frame path and persists cleanly.
 
 Usage (UE 5.5.4):
   UnrealEditor-Cmd.exe <uproject> \
@@ -19,9 +22,11 @@ import unreal
 
 MAP_DIR = "/Game/Maps"
 MAP_PATH = "/Game/Maps/L_PlayableSlice"
-BLOCK_CLASS_NAME = "DayTenSiteBlock"
+CUBE_PATH = "/Engine/BasicShapes/Cube.Cube"
 MANAGED_LABELS = {"DT_Ground", "DT_PlayerStart", "DT_DirectionalLight", "DT_SkyLight"}
 SITE_COUNT = 6
+GROUND_TAG = "DayTenSliceGround"
+SITE_TAG = "DayTenSliceSite"
 
 
 def get_level_subsystem():
@@ -46,10 +51,42 @@ def spawn_actor(actor_class, location, rotation=None):
     return unreal.EditorLevelLibrary.spawn_actor_from_class(actor_class, location, rot)
 
 
+def spawn_mesh_actor(cube, label, location, scale, tag):
+    """Create a persistent Cube-bearing actor without invoking ActorFactory's
+    StaticMeshActor path that trips FSceneViewport::EnqueueBeginRenderFrame."""
+    actor = spawn_actor(unreal.Actor, location)
+    if not actor:
+        raise RuntimeError("Failed to spawn actor for " + label)
+    actor.set_actor_label(label)
+    actor.set_actor_scale3d(scale)
+    actor.set_editor_property("tags", [unreal.Name(tag)])
+
+    subobj = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    handles = subobj.k2_gather_subobject_data_for_instance(actor)
+    if not handles:
+        raise RuntimeError("No subobject handles for " + label)
+    params = unreal.AddNewSubobjectParams(
+        parent_handle=handles[0],
+        new_class=unreal.StaticMeshComponent,
+        blueprint_context=None)
+    subobj.add_new_subobject(params)
+
+    comp = actor.get_component_by_class(unreal.StaticMeshComponent)
+    if not comp:
+        raise RuntimeError("StaticMeshComponent missing on " + label)
+    comp.set_static_mesh(cube)
+    unreal.log("[DayTenPlayable] MESH " + label + " -> " + CUBE_PATH)
+    return actor
+
+
 def main():
     if not unreal.EditorAssetLibrary.does_directory_exist(MAP_DIR):
         if not unreal.EditorAssetLibrary.make_directory(MAP_DIR):
             raise RuntimeError("Failed to create directory: " + MAP_DIR)
+
+    cube = unreal.EditorAssetLibrary.load_asset(CUBE_PATH)
+    if not cube:
+        raise RuntimeError("Failed to load engine Cube: " + CUBE_PATH)
 
     level = get_level_subsystem()
     if unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
@@ -68,12 +105,18 @@ def main():
             if label in MANAGED_LABELS or label.startswith("SITE_"):
                 actor_subsys.destroy_actor(actor)
 
+    spawn_mesh_actor(cube, "DT_Ground",
+        unreal.Vector(0.0, 0.0, -50.0), unreal.Vector(80.0, 80.0, 1.0), GROUND_TAG)
+
     start = spawn_actor(unreal.PlayerStart, unreal.Vector(0.0, 0.0, 120.0))
     start.set_actor_label("DT_PlayerStart")
 
-    # Ground and SITE_00..SITE_05 blocks are spawned at runtime by
-    # ADayTenGameMode::BeginPlay: editor-side UStaticMeshComponent registration
-    # hits an engine divide-by-zero in this UE 5.5.4 install.
+    for index in range(SITE_COUNT):
+        angle = math.radians(index * (360.0 / SITE_COUNT))
+        radius = 1400.0
+        location = unreal.Vector(radius * math.cos(angle), radius * math.sin(angle), 100.0)
+        spawn_mesh_actor(cube, "SITE_%02d" % index, location,
+            unreal.Vector(3.0, 3.0, 3.0), SITE_TAG)
 
     light = spawn_actor(
         unreal.DirectionalLight,
@@ -90,7 +133,7 @@ def main():
     if not unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
         raise RuntimeError("Map asset missing after save: " + MAP_PATH)
 
-    unreal.log("[DayTenPlayable] SAVED " + MAP_PATH + " (PlayerStart + 2 lights; blocks spawn at runtime)")
+    unreal.log("[DayTenPlayable] SAVED " + MAP_PATH + " (ground + PlayerStart + 6 sites + 2 lights)")
 
 
 main()
