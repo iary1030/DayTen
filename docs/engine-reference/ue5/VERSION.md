@@ -93,6 +93,10 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 | **Sprint 04 Story 4.2（2026-12-26 10:55）** | **19** | **19/19 PASS** | 新增 3 个 `DayTen.Core.Horde.CycleAzimuthAndIntensity`、`DayTen.Core.Disaster.OverlayBoundaries`、`DayTen.Core.City.RebuildTiersAndEndgame`：IF-1 尸潮 35/45/55 与方位角锁定、三灾 Data Layer 覆盖层 34 日边界、IF-3 S0–S3 重建/三来源结构削减、双条件胜利与 R-3 死亡；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 04 Story 4.3a（2027-01-01 10:54）** | **20** | **20/20 PASS** | 新增 `DayTen.FND.DataConfig.FourKnobSameSourceAndSaturation`（四旋钮同源/有限性/单调性/饱和钳制/确定性）+ 裁决 #2 强度档按 `maxLevel` 解耦落地（4/7 阈值，与 `HordeScaleFactor` 数量曲线分离）；Build 38/38 EXIT 0；合规门 6/6 + 旋钮同源自检 3/3 + 全仓均 PASS；`GIsCriticalError=0`，`EXIT CODE: 0` |
 
+### 5.2 最小 Content / Cook-Stage 启动闭环（2027-01-01）
+
+新增 `ADayTenGameMode`（`ASpectatorPawn` 默认 Pawn）、`Config/DefaultEngine.ini` 地图与 GameMode 配置、启用 `PythonScriptPlugin`、幂等建图脚本 `tools/ue/create_minimal_map.py`、最小地图资产 `Content/Maps/L_DayTen_Minimal.umap`（`.gitignore` 加精确例外）。`RunUAT.bat BuildCookRun -cook -stage -pak -archive` 成功（446 包，Global-PCD3D_SM5 359 组着色器，`DayTen-Windows.pak` 9.92 MB），UFS 清单含 `GlobalShaderCache-PCD3D_SM5.bin`、`DayTen/AssetRegistry.bin`、`WorldGridMaterial` 与最小地图。staged 裸 `DayTen.exe -NullRHI -unattended -ExecCmds=Quit` 独立复验 **`BARE_EXE_EXIT=0`**，日志 `Saved/Logs/lead_bare_exe_startup.log` 确认 `/Game/Maps/L_DayTen_Minimal` 加载、`DayTenGameMode`、干净 `LogExit: Exiting.`，致命/错误与旧 `Global shader library is missing` / `WorldGridMaterial` 断言 0 命中。详细命令与证据见 `docs/engine-reference/ue5/content-cook-minimal.md`。仅 `-NullRHI` 最小闭环，GPU 渲染/光照/美术/UI/玩法关卡尚未铺开；从此解锁 Story 2.5 / Spike-6 playtest 与 Story 4.3b p95 实测。
+
 **UE 5.5 API 实测注意**：`FGameplayTag(FName)` 构造函数为 protected（C2248），须用 `FGameplayTag::RequestGameplayTag(...)`；`TArray` 无 `GetCapacity()`（C2039），元素容量接口为 `Max()`；`FEntityId`（`FNDContractsTypes.h:15`）无 `IsValid()`，判空用 `== FEntityId()`。
 
 ## 6. 已知兼容性问题
