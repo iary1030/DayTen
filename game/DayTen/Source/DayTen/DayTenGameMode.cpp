@@ -16,6 +16,8 @@
 #include "Gameplay/DayTenSupplyTypes.h"
 #include "UI/DTMainHudWidget.h"
 #include "UI/DTEndingWidget.h"
+#include "UI/DTAchievementsWidget.h"
+#include "Core/Achievements/DTAchievementsLogic.h"
 #include "Core/Endings/DTEndingsLogic.h"
 #include "Core/Endgame/DTEndgameSubsystem.h"
 #include "Core/Growth/DTGrowthSubsystem.h"
@@ -252,9 +254,10 @@ void ADayTenGameMode::BeginPlay()
 		if (UDTMetaPersistenceSubsystem* Meta = World->GetSubsystem<UDTMetaPersistenceSubsystem>())
 		{
 			UE_LOG(LogDayTen, Display,
-				TEXT("META-Persistence initialized: dir=%s run=%s totalRuns=%d endingsSeen=%d writeBlocked=%s"),
+				TEXT("META-Persistence initialized: dir=%s run=%s totalRuns=%d endingsSeen=%d achievements=%d/%d writeBlocked=%s"),
 				*Meta->GetBaseDirectory(), *Meta->GetCurrentRunId(),
 				Meta->GetMeta().TotalRuns, Meta->GetMeta().EndingsSeen.Num(),
+				Meta->GetMeta().Achievements.Num(), DTAchievementsLogic::Count(),
 				Meta->IsWriteBlocked() ? TEXT("true") : TEXT("false"));
 		}
 
@@ -305,8 +308,13 @@ void ADayTenGameMode::DayTenDebugLethal()
 	{
 		return;
 	}
-	UE_LOG(LogDayTen, Display, TEXT("S8 diagnostic lethal requested"));
-	SurvivalPtr->ResolveLethal(FName(TEXT("Survival.Thirst")), FEntityId(), 0.0);
+	FString CauseStr = TEXT("Survival.Thirst");
+	FParse::Value(FCommandLine::Get(), TEXT("DayTenDebugLethalCause="), CauseStr);
+	int32 LevelHint = -1;
+	FParse::Value(FCommandLine::Get(), TEXT("DayTenDebugLethalLevel="), LevelHint);
+	UE_LOG(LogDayTen, Display,
+		TEXT("S8 diagnostic lethal requested: cause=%s level=%d"), *CauseStr, LevelHint);
+	SurvivalPtr->ResolveLethal(FName(*CauseStr), FEntityId(), 0.0, LevelHint);
 }
 
 void ADayTenGameMode::HandleRunFailed()
@@ -316,6 +324,7 @@ void ADayTenGameMode::HandleRunFailed()
 	{
 		return;
 	}
+	CloseAchievementsPanel();
 
 	const FDeathContext Death = Survival.IsValid()
 		? Survival->GetDeathContext() : FDeathContext();
@@ -323,7 +332,7 @@ void ADayTenGameMode::HandleRunFailed()
 		WorldPtr->GetSubsystem<UFNDContractsSubsystem>();
 	const int32 HordeWaveIndex = Contracts ? Contracts->GetIF1().DayIndex : 0;
 	const DTEndingsLogic::FEndingResolution Ending =
-		DTEndingsLogic::ResolveEnding(Death, -1, HordeWaveIndex);
+		DTEndingsLogic::ResolveEnding(Death, Death.SourceEnemyLevel, HordeWaveIndex);
 
 	UDTMetaPersistenceSubsystem* Meta =
 		WorldPtr->GetSubsystem<UDTMetaPersistenceSubsystem>();
@@ -360,6 +369,7 @@ void ADayTenGameMode::HandleVictory()
 	{
 		return;
 	}
+	CloseAchievementsPanel();
 	const UFNDContractsSubsystem* Contracts =
 		WorldPtr->GetSubsystem<UFNDContractsSubsystem>();
 	const int32 Day = Contracts ? Contracts->GetIF2().ClockT : 0;
@@ -418,10 +428,58 @@ void ADayTenGameMode::PollEndingRestart()
 	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
 }
 
+void ADayTenGameMode::CloseAchievementsPanel()
+{
+	if (ActiveAchievements)
+	{
+		ActiveAchievements->RemoveFromParent();
+		ActiveAchievements = nullptr;
+		UE_LOG(LogDayTen, Display, TEXT("S1 ACHIEVEMENTS panel closed"));
+	}
+}
+
+void ADayTenGameMode::PollAchievementsPanel()
+{
+	if (ActiveEnding)
+	{
+		return;
+	}
+	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const bool bC = PC && PC->IsInputKeyDown(EKeys::C);
+	const bool bEsc = PC && PC->IsInputKeyDown(EKeys::Escape);
+
+	if ((bC && !bWasCPressed) || (bEsc && !bWasEscPressed && ActiveAchievements))
+	{
+		if (ActiveAchievements)
+		{
+			CloseAchievementsPanel();
+		}
+		else
+		{
+			UWorld* WorldPtr = GetWorld();
+			UDTMetaPersistenceSubsystem* Meta = WorldPtr
+				? WorldPtr->GetSubsystem<UDTMetaPersistenceSubsystem>() : nullptr;
+			ActiveAchievements = CreateWidget<UDTAchievementsWidget>(
+				WorldPtr, UDTAchievementsWidget::StaticClass());
+			if (ActiveAchievements)
+			{
+				if (Meta)
+				{
+					ActiveAchievements->SetMeta(Meta->GetMeta());
+				}
+				ActiveAchievements->AddToViewport();
+			}
+		}
+	}
+	bWasCPressed = bC;
+	bWasEscPressed = bEsc;
+}
+
 void ADayTenGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	PollEndingRestart();
+	PollAchievementsPanel();
 }
 
 void ADayTenGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)

@@ -70,7 +70,7 @@ private:
 	FString WarningLine;
 	FString ObjectiveLine;
 	FString SpaceLine;
-	FString InteractionLine = TEXT("WASD MOVE | E STORE / TOUCH");
+	FString InteractionLine = TEXT("WASD MOVE | E STORE / TOUCH | [C] ACHIEVEMENTS");
 
 	UPROPERTY(Transient)
 	TObjectPtr<UCanvasPanel> RootCanvas;
