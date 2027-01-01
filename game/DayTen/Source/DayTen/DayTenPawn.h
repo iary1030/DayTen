@@ -8,8 +8,10 @@
 class UCameraComponent;
 class UCapsuleComponent;
 class ADayTenLootItem;
+class ADayTenSupplyItem;
 class ADayTenEnemy;
 class UDTSpaceSubsystem;
+class UDTSurvivalSubsystem;
 
 /**
  * Interactive pawn for the playable slice: WASD/arrow movement, mouse look and
@@ -36,6 +38,7 @@ private:
 	void PollCombatAndCity(APlayerController* PC);
 	void ToggleTimeDilation();
 	ADayTenLootItem* FindNearestTouchable() const;
+	ADayTenSupplyItem* FindNearestTouchableSupply() const;
 	ADayTenLootItem* FindStoredForbiddenItem() const;
 	ADayTenLootItem* FindSpringStoredItem() const;
 	ADayTenEnemy* FindNearestAliveEnemy() const;

@@ -21,7 +21,7 @@ struct FDTSurvivalTuning
 	double ThirstDecayPerGameDay = 0.14; // d_thirst, architecture range 0.08..0.20
 };
 
-/** Internal death context (NOT an IF field, NOT serialized this slice). */
+/** Internal death context (NOT an IF field; persisted in RunSlot on run end). */
 struct FDeathContext
 {
 	FName CauseTag = NAME_None;

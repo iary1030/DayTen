@@ -6,11 +6,21 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Gameplay/DayTenEnemy.h"
 #include "Gameplay/DayTenLootItem.h"
+#include "Gameplay/DayTenSupplyItem.h"
+#include "Gameplay/DayTenSupplyTypes.h"
 #include "UI/DTMainHudWidget.h"
+#include "UI/DTEndingWidget.h"
+#include "Core/Endings/DTEndingsLogic.h"
+#include "Core/Endgame/DTEndgameSubsystem.h"
 #include "Core/Growth/DTGrowthSubsystem.h"
 #include "Core/Growth/DTGrowthTypes.h"
+#include "Core/MetaPersistence/DTMetaPersistenceSubsystem.h"
 #include "Core/Survival/DTSurvivalSubsystem.h"
 #include "FND/Contracts/FNDContractsSubsystem.h"
 #include "DayTen.h"
@@ -129,6 +139,53 @@ namespace
 		UE_LOG(LogDayTen, Display, TEXT("Day-zero enemies spawned: %d near SITE_00..SITE_05"), Spawned);
 	}
 
+	/** Four D45 supplies (2 food + 2 water), clear of loot/enemies/sites. */
+	struct FSupplySpawnSpec
+	{
+		ESupplyKind Kind;
+		const TCHAR* Label;
+		FVector Location;
+	};
+
+	void SpawnDayZeroSupplies(UWorld* World)
+	{
+		for (TActorIterator<ADayTenSupplyItem> It(World); It; ++It)
+		{
+			UE_LOG(LogDayTen, Display, TEXT("Day-zero supplies already present; skipping spawn"));
+			return;
+		}
+
+		static const FSupplySpawnSpec Specs[] = {
+			{ ESupplyKind::Food,  TEXT("RATION PACK"), FVector(600.0f, 380.0f, 50.0f) },
+			{ ESupplyKind::Food,  TEXT("DRIED RATION"), FVector(-600.0f, -380.0f, 50.0f) },
+			{ ESupplyKind::Water, TEXT("CLEAN WATER"), FVector(360.0f, -800.0f, 50.0f) },
+			{ ESupplyKind::Water, TEXT("SPRING FLASK"), FVector(-360.0f, 800.0f, 50.0f) }
+		};
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		int32 Spawned = 0;
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Specs); ++Index)
+		{
+			ADayTenSupplyItem* Item = World->SpawnActor<ADayTenSupplyItem>(
+				Specs[Index].Location, FRotator::ZeroRotator, Params);
+			if (!Item)
+			{
+				continue;
+			}
+			Item->EntityId = FEntityId(3000ULL + static_cast<uint64>(Index));
+			Item->SupplyKind = Specs[Index].Kind;
+			Item->Label = Specs[Index].Label;
+			Item->TouchRadius = DayTenSupplyLogic::Constants::DefaultTouchRadiusCm;
+			Item->SetActorScale3D(FVector(0.55f, 0.55f, 0.55f));
+#if WITH_EDITOR
+			Item->SetActorLabel(FString::Printf(TEXT("SUPPLY_%02d_%s"), Index, *Item->Label));
+#endif
+			++Spawned;
+		}
+		UE_LOG(LogDayTen, Display, TEXT("Day-zero supplies spawned: %d (2 food + 2 water)"), Spawned);
+	}
+
 	FDTReadOnlySurvivalView BuildReadOnlySurvivalView(const FDTSurvivalState& State,
 		float StructureIntegrity)
 	{
@@ -146,6 +203,7 @@ namespace
 
 ADayTenGameMode::ADayTenGameMode()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	DefaultPawnClass = ADayTenPawn::StaticClass();
 	PlayerControllerClass = APlayerController::StaticClass();
 }
@@ -188,7 +246,26 @@ void ADayTenGameMode::BeginPlay()
 		}
 
 		SpawnDayZeroLoot(World);
+		SpawnDayZeroSupplies(World);
 		SpawnDayZeroEnemies(World);
+
+		if (UDTMetaPersistenceSubsystem* Meta = World->GetSubsystem<UDTMetaPersistenceSubsystem>())
+		{
+			UE_LOG(LogDayTen, Display,
+				TEXT("META-Persistence initialized: dir=%s run=%s totalRuns=%d endingsSeen=%d writeBlocked=%s"),
+				*Meta->GetBaseDirectory(), *Meta->GetCurrentRunId(),
+				Meta->GetMeta().TotalRuns, Meta->GetMeta().EndingsSeen.Num(),
+				Meta->IsWriteBlocked() ? TEXT("true") : TEXT("false"));
+		}
+
+		Endgame = World->GetSubsystem<UDTEndgameSubsystem>();
+		if (UDTEndgameSubsystem* EndgamePtr = Endgame.Get())
+		{
+			RunFailedHandle = EndgamePtr->OnRunFailed.AddUObject(
+				this, &ADayTenGameMode::HandleRunFailed);
+			VictoryHandle = EndgamePtr->OnVictory.AddUObject(
+				this, &ADayTenGameMode::HandleVictory);
+		}
 
 		ActiveHud = CreateWidget<UDTMainHudWidget>(World, UDTMainHudWidget::StaticClass());
 		if (ActiveHud)
@@ -212,7 +289,139 @@ void ADayTenGameMode::BeginPlay()
 		{
 			UE_LOG(LogDayTen, Error, TEXT("S1 HUD CreateWidget failed"));
 		}
+
+		// Optional command-line switch used only by automated S8 verification.
+		if (FParse::Param(FCommandLine::Get(), TEXT("DayTenDebugLethal")))
+		{
+			DayTenDebugLethal();
+		}
 	}
+}
+
+void ADayTenGameMode::DayTenDebugLethal()
+{
+	UDTSurvivalSubsystem* SurvivalPtr = Survival.Get();
+	if (!SurvivalPtr || !GetWorld() || SurvivalPtr->IsDead())
+	{
+		return;
+	}
+	UE_LOG(LogDayTen, Display, TEXT("S8 diagnostic lethal requested"));
+	SurvivalPtr->ResolveLethal(FName(TEXT("Survival.Thirst")), FEntityId(), 0.0);
+}
+
+void ADayTenGameMode::HandleRunFailed()
+{
+	UWorld* WorldPtr = GetWorld();
+	if (!WorldPtr || ActiveEnding)
+	{
+		return;
+	}
+
+	const FDeathContext Death = Survival.IsValid()
+		? Survival->GetDeathContext() : FDeathContext();
+	const UFNDContractsSubsystem* Contracts =
+		WorldPtr->GetSubsystem<UFNDContractsSubsystem>();
+	const int32 HordeWaveIndex = Contracts ? Contracts->GetIF1().DayIndex : 0;
+	const DTEndingsLogic::FEndingResolution Ending =
+		DTEndingsLogic::ResolveEnding(Death, -1, HordeWaveIndex);
+
+	UDTMetaPersistenceSubsystem* Meta =
+		WorldPtr->GetSubsystem<UDTMetaPersistenceSubsystem>();
+	FString CommitError;
+	const bool bCommitted = Meta ? Meta->CommitRunEnd(
+		Death, Death.Day, FRunStats(), false, Ending.EndId, CommitError) : false;
+
+	UE_LOG(LogDayTen, Display,
+		TEXT("S8 ENDING resolved=%s tier=%d cause=%s phase=%s day=%d barrier=%s error=%s"),
+		*Ending.EndId, static_cast<int32>(Ending.Tier),
+		*Death.CauseTag.ToString(), *Death.Phase.ToString(), Death.Day,
+		bCommitted ? TEXT("OK") : TEXT("PENDING"),
+		CommitError.IsEmpty() ? TEXT("NONE") : *CommitError);
+
+	if (ActiveHud)
+	{
+		ActiveHud->SetVisibility(ESlateVisibility::Hidden);
+	}
+	ActiveEnding = CreateWidget<UDTEndingWidget>(WorldPtr, UDTEndingWidget::StaticClass());
+	if (ActiveEnding)
+	{
+		ActiveEnding->SetEnding(Ending.EndId, Death.CauseTag.ToString(), Death.Day,
+			FString::Printf(TEXT("PHASE %s PHASEDAY %d"),
+				*Death.Phase.ToString(), Death.PhaseDay),
+			Meta ? Meta->GetMeta().EndingsSeen : TArray<FString>());
+		ActiveEnding->AddToViewport();
+	}
+}
+
+void ADayTenGameMode::HandleVictory()
+{
+	UWorld* WorldPtr = GetWorld();
+	if (!WorldPtr || ActiveEnding)
+	{
+		return;
+	}
+	const UFNDContractsSubsystem* Contracts =
+		WorldPtr->GetSubsystem<UFNDContractsSubsystem>();
+	const int32 Day = Contracts ? Contracts->GetIF2().ClockT : 0;
+	UDTMetaPersistenceSubsystem* Meta =
+		WorldPtr->GetSubsystem<UDTMetaPersistenceSubsystem>();
+	FString CommitError;
+	const bool bCommitted = Meta ? Meta->CommitRunEnd(
+		FDeathContext(), Day, FRunStats(), true, FString(), CommitError) : false;
+	UE_LOG(LogDayTen, Display,
+		TEXT("S8 VICTORY day=%d barrier=%s totalRuns=%d"),
+		Day, bCommitted ? TEXT("OK") : TEXT("PENDING"),
+		Meta ? Meta->GetMeta().TotalRuns : 0);
+
+	if (ActiveHud)
+	{
+		ActiveHud->SetVisibility(ESlateVisibility::Hidden);
+	}
+	ActiveEnding = CreateWidget<UDTEndingWidget>(WorldPtr, UDTEndingWidget::StaticClass());
+	if (ActiveEnding)
+	{
+		ActiveEnding->SetVictory(Day, Meta ? Meta->GetMeta().EndingsSeen : TArray<FString>());
+		ActiveEnding->AddToViewport();
+	}
+}
+
+void ADayTenGameMode::PollEndingRestart()
+{
+	if (!ActiveEnding)
+	{
+		return;
+	}
+	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const bool bEnter = PC && PC->IsInputKeyDown(EKeys::Enter);
+	const bool bEdge = bEnter && !bWasEnterPressed;
+	bWasEnterPressed = bEnter;
+	if (!bEdge)
+	{
+		return;
+	}
+
+	// Write barrier: never enter a new run with unpersisted meta.
+	UDTMetaPersistenceSubsystem* Meta =
+		GetWorld()->GetSubsystem<UDTMetaPersistenceSubsystem>();
+	if (Meta && !Meta->CanRestart())
+	{
+		FString Error;
+		Meta->RetryPendingCommit(Error);
+		if (!Meta->CanRestart())
+		{
+			UE_LOG(LogDayTen, Warning,
+				TEXT("S8 restart blocked by meta write barrier: %s"), *Error);
+			return;
+		}
+	}
+	UE_LOG(LogDayTen, Display, TEXT("S8 RESTART requested; meta retained, starting new run"));
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
+}
+
+void ADayTenGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	PollEndingRestart();
 }
 
 void ADayTenGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -225,7 +434,21 @@ void ADayTenGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 		SurvivalHandle.Reset();
 	}
+	if (UDTEndgameSubsystem* EndgamePtr = Endgame.Get())
+	{
+		if (RunFailedHandle.IsValid())
+		{
+			EndgamePtr->OnRunFailed.Remove(RunFailedHandle);
+		}
+		if (VictoryHandle.IsValid())
+		{
+			EndgamePtr->OnVictory.Remove(VictoryHandle);
+		}
+	}
+	RunFailedHandle.Reset();
+	VictoryHandle.Reset();
 	Survival.Reset();
+	Endgame.Reset();
 	Super::EndPlay(EndPlayReason);
 }
 
