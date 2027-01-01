@@ -3,9 +3,12 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Core/Space/DTSpaceSubsystem.h"
 #include "DayTen.h"
+#include "Gameplay/DayTenLootItem.h"
 
 ADayTenPawn::ADayTenPawn()
 {
@@ -38,15 +41,170 @@ void ADayTenPawn::BeginPlay()
 		PC->SetInputMode(Mode);
 	}
 
-	UE_LOG(LogDayTen, Display, TEXT("DayTenPawn ready (WASD/arrows move, mouse look)"));
+	UE_LOG(LogDayTen, Display, TEXT("DayTenPawn ready (WASD/arrows move, mouse look, E/Q/F dual-space touch)"));
 }
 
 void ADayTenPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
-	// Movement and mouse look are polled from the PlayerController in Tick so
-	// both legacy and EnhancedInputComponent configurations work without
-	// introducing InputAction/InputMappingContext assets in this slice.
+	// Movement, look and interaction are polled from the PlayerController in
+	// Tick so legacy and EnhancedInputComponent configurations both work
+	// without introducing InputAction/InputMappingContext assets in this slice.
+}
+
+UDTSpaceSubsystem* ADayTenPawn::GetSpaceSubsystem() const
+{
+	return GetWorld() ? GetWorld()->GetSubsystem<UDTSpaceSubsystem>() : nullptr;
+}
+
+ADayTenLootItem* ADayTenPawn::FindNearestTouchable() const
+{
+	ADayTenLootItem* Best = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	const FVector PawnLoc = GetActorLocation();
+	for (TActorIterator<ADayTenLootItem> It(GetWorld()); It; ++It)
+	{
+		ADayTenLootItem* Item = *It;
+		if (!Item || Item->bStored)
+		{
+			continue;
+		}
+		if (!DayTenLootLogic::IsWithinTouchRadius(PawnLoc, Item->GetActorLocation(), Item->TouchRadius))
+		{
+			continue;
+		}
+		const double DistSq = static_cast<double>(FVector::DistSquared(PawnLoc, Item->GetActorLocation()));
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Item;
+		}
+	}
+	return Best;
+}
+
+ADayTenLootItem* ADayTenPawn::FindStoredForbiddenItem() const
+{
+	for (TActorIterator<ADayTenLootItem> It(GetWorld()); It; ++It)
+	{
+		if (It->bForbiddenStored && !It->bMindExtracted)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+ADayTenLootItem* ADayTenPawn::FindSpringStoredItem() const
+{
+	for (TActorIterator<ADayTenLootItem> It(GetWorld()); It; ++It)
+	{
+		if (It->bSpringStored && !It->bMindExtracted)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void ADayTenPawn::PollInteraction(APlayerController* PC)
+{
+	UDTSpaceSubsystem* Space = GetSpaceSubsystem();
+	ADayTenLootItem* Nearest = FindNearestTouchable();
+
+	if (Nearest)
+	{
+		InteractionHint = FString::Printf(TEXT("%s %s (%s)"),
+			Nearest->GetPromptVerb(), *Nearest->Label, Nearest->GetKindName());
+	}
+	else if (FindStoredForbiddenItem())
+	{
+		InteractionHint = TEXT("[Q] WITHDRAW  |  [F] MIND EXTRACT");
+	}
+	else if (FindSpringStoredItem())
+	{
+		InteractionHint = TEXT("[F] MIND EXTRACT");
+	}
+	else
+	{
+		InteractionHint = TEXT("WASD MOVE | E STORE / TOUCH");
+	}
+
+	const bool bE = PC->IsInputKeyDown(EKeys::E);
+	const bool bQ = PC->IsInputKeyDown(EKeys::Q);
+	const bool bF = PC->IsInputKeyDown(EKeys::F);
+
+	if (bE && !bWasEPressed)
+	{
+		if (!Nearest || !Space)
+		{
+			InteractionHint = TEXT("OUT OF TOUCH RANGE");
+			UE_LOG(LogDayTen, Verbose, TEXT("DayTenPawn: E refused (no unstored loot in touch radius)"));
+		}
+		else if (Nearest->IsForbiddenSpaceKind())
+		{
+			// D4 hard rule: the living player body is always refused entry.
+			const bool bBodyAdmitted = Space->TryEnterForbidden(PlayerEntityId, true);
+			UE_LOG(LogDayTen, Verbose, TEXT("DayTenPawn: forbidden body entry admitted=%s (always false)"),
+				bBodyAdmitted ? TEXT("true") : TEXT("false"));
+			if (Space->TryDepositItem(Nearest->EntityId))
+			{
+				Nearest->SetStoredInForbidden();
+				InteractionHint = FString::Printf(TEXT("STORED %s -> FORBIDDEN"), *Nearest->Label);
+				UE_LOG(LogDayTen, Display, TEXT("DayTenPawn: stored %s in forbidden space"), *Nearest->Label);
+			}
+			else
+			{
+				InteractionHint = TEXT("FORBIDDEN SPACE FULL");
+			}
+		}
+		else if (Nearest->IsSpringSpaceKind())
+		{
+			const bool bNewClaim = Space->TryAcquireTouchClaim(Nearest->EntityId);
+			const bool bHasPlayerClaim = bNewClaim || Space->GetClaims().IsClaimedByPlayer(Nearest->EntityId);
+			if (bHasPlayerClaim && Space->TryTouchCollect(Nearest->EntityId))
+			{
+				Nearest->SetStoredInSpring();
+				InteractionHint = FString::Printf(TEXT("TOUCH-COLLECTED %s -> SPRING"), *Nearest->Label);
+				UE_LOG(LogDayTen, Display, TEXT("DayTenPawn: touch-collected %s into spring space"), *Nearest->Label);
+			}
+			else
+			{
+				InteractionHint = TEXT("TOUCH CLAIM BLOCKED");
+			}
+		}
+	}
+
+	if (bQ && !bWasQPressed && Space)
+	{
+		if (ADayTenLootItem* Stored = FindStoredForbiddenItem())
+		{
+			if (Space->TryWithdrawItem(Stored->EntityId))
+			{
+				Stored->RestoreToWorld();
+				InteractionHint = FString::Printf(TEXT("WITHDRAWN %s"), *Stored->Label);
+				UE_LOG(LogDayTen, Display, TEXT("DayTenPawn: withdrew %s from forbidden space"), *Stored->Label);
+			}
+		}
+	}
+
+	if (bF && !bWasFPressed && Space)
+	{
+		if (ADayTenLootItem* Stored = FindSpringStoredItem())
+		{
+			// D22: mind extraction does not use a touch-distance parameter.
+			if (Space->TryMindExtract(Stored->EntityId))
+			{
+				Stored->MarkMindExtracted();
+				InteractionHint = FString::Printf(TEXT("MIND EXTRACT %s"), *Stored->Label);
+				UE_LOG(LogDayTen, Display, TEXT("DayTenPawn: mind-extracted %s from spring space"), *Stored->Label);
+			}
+		}
+	}
+
+	bWasEPressed = bE;
+	bWasQPressed = bQ;
+	bWasFPressed = bF;
 }
 
 void ADayTenPawn::Tick(float DeltaSeconds)
@@ -95,4 +253,6 @@ void ADayTenPawn::Tick(float DeltaSeconds)
 		AddControllerYawInput(MouseDX);
 		AddControllerPitchInput(-MouseDY);
 	}
+
+	PollInteraction(PC);
 }

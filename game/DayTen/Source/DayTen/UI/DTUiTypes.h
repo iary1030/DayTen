@@ -28,6 +28,8 @@ namespace DTUiChannels
 	// Display-scale ceilings only; not gameplay tunables.
 	constexpr float SurvivalDisplayMax = 100.0f;
 	constexpr float TemperatureDisplayMax = 40.0f;
+	/** D46 presentation only: show LOAD WARNING when this many FORBID slots remain. */
+	constexpr int32 ForbidLoadWarningMarginSlots = 1;
 
 	/** Shape channel: filled/empty bar plus the numeric value in the caller text. */
 	FString Bar(float Value, float Max, int32 Width = 10);

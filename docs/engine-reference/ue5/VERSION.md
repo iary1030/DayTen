@@ -93,6 +93,7 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 | **Sprint 04 Story 4.2（2026-12-26 10:55）** | **19** | **19/19 PASS** | 新增 3 个 `DayTen.Core.Horde.CycleAzimuthAndIntensity`、`DayTen.Core.Disaster.OverlayBoundaries`、`DayTen.Core.City.RebuildTiersAndEndgame`：IF-1 尸潮 35/45/55 与方位角锁定、三灾 Data Layer 覆盖层 34 日边界、IF-3 S0–S3 重建/三来源结构削减、双条件胜利与 R-3 死亡；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 04 Story 4.3a（2027-01-01 10:54）** | **20** | **20/20 PASS** | 新增 `DayTen.FND.DataConfig.FourKnobSameSourceAndSaturation`（四旋钮同源/有限性/单调性/饱和钳制/确定性）+ 裁决 #2 强度档按 `maxLevel` 解耦落地（4/7 阈值，与 `HordeScaleFactor` 数量曲线分离）；Build 38/38 EXIT 0；合规门 6/6 + 旋钮同源自检 3/3 + 全仓均 PASS；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 05 Story 5.1（2027-01-01 13:09）** | **21** | **21/21 PASS** | 新增 `DayTen.Playable.BootstrapSmoke`：验证 `ADayTenGameMode`/`ADayTenPawn`/`UDTMainHudWidget` 接入与 IF-1/2/3 发布链路；GPU 裸 exe 启动 `BARE_EXIT=0`；`GIsCriticalError=0`，`EXIT CODE: 0` |
+| **Sprint 05 Story 5.2（2027-01-01 13:56）** | **22** | **22/22 PASS** | 新增 `DayTen.Playable.DayZeroStockpileTouch`：第 0 日 12 个 5 类物资、E/Q/F 触摸存入禁止空间/灵泉空间与意识提取、活物禁入、D48 计时不冻结、IF-4 唯一生产者；GPU 裸 exe `BARE_EXIT=0`，HUD 显示 `FORBID 0/8 <OK> \| SPRING 0 \| LEVEL 1`；`GIsCriticalError=0`，`EXIT CODE: 0` |
 
 ### 5.2 最小 Content / Cook-Stage 启动闭环（2027-01-01）
 

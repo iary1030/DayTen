@@ -98,6 +98,11 @@ void UDTSpaceSubsystem::UpgradeForbiddenSpace(int32 NewUnlockTier, int32 NewCapa
 	PublishIF4();
 }
 
+bool UDTSpaceSubsystem::TryAcquireTouchClaim(FEntityId EntityId)
+{
+	return Claims.TryClaimForPlayer(EntityId);
+}
+
 bool UDTSpaceSubsystem::TryTouchCollect(FEntityId EntityId)
 {
 	if (!Garden.TryCollect(EntityId, Claims))

@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/DayTenLootItem.h"
 #include "UI/DTMainHudWidget.h"
 #include "DayTen.h"
 
@@ -24,6 +25,61 @@ namespace
 #if WITH_EDITOR
 		Block->SetActorLabel(Label.ToString());
 #endif
+	}
+
+	/** Day-zero stockpile layout: 12 fictional ASCII items across all five kinds. */
+	struct FLootSpawnSpec
+	{
+		ELootKind Kind;
+		const TCHAR* Label;
+		FVector Location;
+	};
+
+	void SpawnDayZeroLoot(UWorld* World)
+	{
+		// Idempotent across PIE restarts and level reloads.
+		for (TActorIterator<ADayTenLootItem> It(World); It; ++It)
+		{
+			UE_LOG(LogDayTen, Display, TEXT("Day-zero loot already present; skipping spawn"));
+			return;
+		}
+
+		static const FLootSpawnSpec Specs[] = {
+			{ ELootKind::PreciousMetal,  TEXT("GOLD BAR"),      FVector(220.0f, 40.0f, 50.0f) },
+			{ ELootKind::PreciousMetal,  TEXT("SILVER INGOT"),  FVector(-320.0f, 180.0f, 50.0f) },
+			{ ELootKind::Antique,        TEXT("BRONZE COIN"),   FVector(760.0f, 210.0f, 50.0f) },
+			{ ELootKind::Antique,        TEXT("OLD VASE"),      FVector(-780.0f, -240.0f, 50.0f) },
+			{ ELootKind::Jade,           TEXT("JADE SHARD"),    FVector(1180.0f, 360.0f, 50.0f) },
+			{ ELootKind::Jade,           TEXT("GREEN STONE"),   FVector(-1180.0f, -360.0f, 50.0f) },
+			{ ELootKind::NonMutantPlant, TEXT("WILD HERB"),     FVector(420.0f, -520.0f, 50.0f) },
+			{ ELootKind::NonMutantPlant, TEXT("SEED POD"),      FVector(-460.0f, 560.0f, 50.0f) },
+			{ ELootKind::NonMutantPlant, TEXT("FERN LEAF"),     FVector(980.0f, -680.0f, 50.0f) },
+			{ ELootKind::NonMutantAnimal, TEXT("FIELD CRITTER"), FVector(-980.0f, 680.0f, 50.0f) },
+			{ ELootKind::NonMutantAnimal, TEXT("MOTH COCOON"),   FVector(160.0f, -920.0f, 50.0f) },
+			{ ELootKind::NonMutantAnimal, TEXT("POND SNAIL"),    FVector(-160.0f, 920.0f, 50.0f) }
+		};
+
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		int32 Spawned = 0;
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Specs); ++Index)
+		{
+			ADayTenLootItem* Item = World->SpawnActor<ADayTenLootItem>(Specs[Index].Location,
+				FRotator::ZeroRotator, Params);
+			if (!Item)
+			{
+				continue;
+			}
+			Item->EntityId = FEntityId(1000ULL + static_cast<uint64>(Index));
+			Item->LootKind = Specs[Index].Kind;
+			Item->Label = Specs[Index].Label;
+			Item->TouchRadius = 180.0f;
+#if WITH_EDITOR
+			Item->SetActorLabel(FString::Printf(TEXT("LOOT_%02d_%s"), Index, *Item->Label));
+#endif
+			++Spawned;
+		}
+		UE_LOG(LogDayTen, Display, TEXT("Day-zero loot spawned: %d items across 5 kinds"), Spawned);
 	}
 }
 
@@ -70,12 +126,15 @@ void ADayTenGameMode::BeginPlay()
 			UE_LOG(LogDayTen, Display, TEXT("Playable slice geometry spawned at runtime: 1 ground + 6 sites (SITE_00..SITE_05)"));
 		}
 
+		SpawnDayZeroLoot(World);
+
 		ActiveHud = CreateWidget<UDTMainHudWidget>(World, UDTMainHudWidget::StaticClass());
 		if (ActiveHud)
 		{
 			ActiveHud->AddToViewport();
-			UE_LOG(LogDayTen, Display, TEXT("S1 HUD added to viewport (IF: %s | %s | %s)"),
-				*ActiveHud->GetDisasterLine(), *ActiveHud->GetCityLine(), *ActiveHud->GetHordeLine());
+			UE_LOG(LogDayTen, Display, TEXT("S1 HUD added to viewport (IF: %s | %s | %s | %s | %s)"),
+				*ActiveHud->GetDisasterLine(), *ActiveHud->GetCityLine(), *ActiveHud->GetHordeLine(),
+				*ActiveHud->GetSpaceLine(), *ActiveHud->GetInteractionLine());
 		}
 		else
 		{
