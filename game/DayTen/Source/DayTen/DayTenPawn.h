@@ -8,6 +8,7 @@
 class UCameraComponent;
 class UCapsuleComponent;
 class ADayTenLootItem;
+class ADayTenEnemy;
 class UDTSpaceSubsystem;
 
 /**
@@ -32,9 +33,13 @@ public:
 
 private:
 	void PollInteraction(APlayerController* PC);
+	void PollCombatAndCity(APlayerController* PC);
+	void ToggleTimeDilation();
 	ADayTenLootItem* FindNearestTouchable() const;
 	ADayTenLootItem* FindStoredForbiddenItem() const;
 	ADayTenLootItem* FindSpringStoredItem() const;
+	ADayTenEnemy* FindNearestAliveEnemy() const;
+	AActor* FindNearestSite(FName& OutSiteName) const;
 	UDTSpaceSubsystem* GetSpaceSubsystem() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "DayTen|Camera")
@@ -46,11 +51,24 @@ private:
 	UPROPERTY(EditAnywhere, Category = "DayTen|Movement")
 	float MoveSpeedCmPerSec = 420.0f;
 
+	UPROPERTY(EditAnywhere, Category = "DayTen|Combat")
+	float AttackRadius = 260.0f;
+
+	UPROPERTY(EditAnywhere, Category = "DayTen|Combat")
+	float AttackDamage = 35.0f;
+
+	UPROPERTY(EditAnywhere, Category = "DayTen|City")
+	float SiteInteractRadius = 500.0f;
+
 	/** Player body id in CORE-Space claim registry; never admitted to forbidden space. */
 	FEntityId PlayerEntityId = FEntityId(1);
 
-	FString InteractionHint = TEXT("WASD MOVE | E STORE / TOUCH | Q WITHDRAW | F MIND");
+	FString InteractionHint = TEXT("WASD MOVE | E STORE/TOUCH | Q WITHDRAW | F MIND | LMB/SPACE ATTACK | R REBUILD | T TIME 1x");
 	bool bWasEPressed = false;
 	bool bWasQPressed = false;
 	bool bWasFPressed = false;
+	bool bWasRPressed = false;
+	bool bWasTPressed = false;
+	bool bWasAttackPressed = false;
+	bool bFastTime = false;
 };

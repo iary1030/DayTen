@@ -19,8 +19,8 @@ DECLARE_MULTICAST_DELEGATE(FOnRunFailed);
  * Victory latches and blocks further free play (D7); death is a run failure
  * (R-3). The ResolveLethal fatal funnel and deathContext belong to
  * CORE-Survival (docs/architecture/01-meta-persistence-and-survival-extension.md);
- * no ResolveLethal symbol exists in the source tree yet, so callers route death
- * through ResolveLethal when available and then NotifyPlayerDeath().
+ * UDTSurvivalSubsystem::ResolveLethal is the single entry point that captures
+ * FDeathContext and then calls NotifyPlayerDeath() here (R-3).
  */
 UCLASS()
 class DAYTEN_API UDTEndgameSubsystem : public UWorldSubsystem
@@ -30,6 +30,9 @@ class DAYTEN_API UDTEndgameSubsystem : public UWorldSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
+
+	/** Explicit dependency binding for pure unit tests without a World. */
+	void BindForTest(UFNDClockSubsystem* InClock, UFNDContractsSubsystem* InContracts);
 
 	bool IsVictoryLatched() const { return bVictory; }
 	bool IsRunFailed() const { return bRunFailed; }
