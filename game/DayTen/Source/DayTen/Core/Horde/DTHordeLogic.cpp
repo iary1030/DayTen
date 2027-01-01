@@ -47,12 +47,14 @@ int32 DTHordeLogic::HordeSizeForMaxLevel(int32 MaxEnemyLevel, const FDayTenTunin
 EHordeIntensity DTHordeLogic::IntensityForMaxLevel(int32 MaxEnemyLevel,
 	const FDayTenTuning& Tuning)
 {
-	const double Scale = FDayTenMath::HordeScaleFactor(MaxEnemyLevel, Tuning);
-	if (Scale < Tuning.HordeIntensityWeakMax)
+	// Decision #2: intensity is a maxLevel threshold, decoupled from the
+	// HORDE_SIZE quantity scale so higher-level tides never read as weaker.
+	const double Level = static_cast<double>(FMath::Max(0, MaxEnemyLevel));
+	if (Level <= Tuning.HordeIntensityWeakMax)
 	{
 		return EHordeIntensity::Weak;
 	}
-	if (Scale < Tuning.HordeIntensityMediumMax)
+	if (Level <= Tuning.HordeIntensityMediumMax)
 	{
 		return EHordeIntensity::Medium;
 	}

@@ -95,10 +95,11 @@ struct FDayTenTuning
 	int32 HordeIntervalDays = 10;             // P_horde: 35, 45, 55...
 	double HordeWarnAheadDays = 1.0;          // WARN_AHEAD; azimuth locks here
 	double HordeAssaultDays = 0.3;            // D_night night assault window
-	// Engineering intensity thresholds on HordeScaleFactor (05 GDD does not
-	// fix numeric cutoffs; pending playtest calibration in Slice D).
-	double HordeIntensityWeakMax = 0.60;      // scale < 0.60 -> Weak
-	double HordeIntensityMediumMax = 0.85;    // scale < 0.85 -> Medium, else Strong
+	// Intensity thresholds on enemy maxLevel (decision #2 / 05 GDD section 3.1):
+	// maxLevel <= 4 -> Weak, 5..7 -> Medium, >= 8 -> Strong.
+	// Decoupled from HORDE_SIZE quantity scale HordeScaleFactor.
+	double HordeIntensityWeakMax = 4.0;       // maxLevel <= 4 -> Weak
+	double HordeIntensityMediumMax = 7.0;     // maxLevel <= 7 -> Medium, else Strong
 
 	// ---- CORE-Disaster overlay (06 GDD sections 3.1-3.2, 4) ---------------
 	double DisasterTempBase = 38.0;           // illustrative body-temp index midpoint
