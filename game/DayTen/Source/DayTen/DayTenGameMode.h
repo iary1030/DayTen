@@ -4,9 +4,11 @@
 #include "GameFramework/GameModeBase.h"
 #include "DayTenGameMode.generated.h"
 
+class UDTMainHudWidget;
+
 /**
- * Minimal bootstrap GameMode for the DayTen content/cook smoke loop.
- * No HUD, no UI, no subsystem overrides: FND subsystems own all gameplay state.
+ * Minimal bootstrap GameMode for the playable slice: interactive pawn plus
+ * S1 HUD mounted on the viewport. Gameplay state stays in FND/CORE subsystems.
  */
 UCLASS()
 class DAYTEN_API ADayTenGameMode : public AGameModeBase
@@ -15,4 +17,10 @@ class DAYTEN_API ADayTenGameMode : public AGameModeBase
 
 public:
 	ADayTenGameMode();
+
+	virtual void BeginPlay() override;
+
+private:
+	UPROPERTY(Transient)
+	TObjectPtr<UDTMainHudWidget> ActiveHud;
 };
