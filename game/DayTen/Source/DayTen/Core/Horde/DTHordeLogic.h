@@ -32,10 +32,10 @@ namespace DTHordeLogic
 	int32 HordeSizeForMaxLevel(int32 MaxEnemyLevel, const FDayTenTuning& Tuning);
 
 	/**
-	 * Intensity thresholds on HordeScaleFactor (engineering defaults, Slice D
-	 * calibration): scale < 0.60 -> Weak, < 0.85 -> Medium, else Strong.
-	 * Higher enemy levels reduce the scale factor, so pressure shifts from
-	 * "many weak" to "fewer strong" rather than stacking both.
+	 * Intensity tier from enemy maxLevel (decision #2 / 05 GDD section 3.1),
+	 * decoupled from HordeScaleFactor quantity:
+	 * maxLevel <= HordeIntensityWeakMax (4) -> Weak,
+	 * <= HordeIntensityMediumMax (7) -> Medium, else Strong.
 	 */
 	EHordeIntensity IntensityForMaxLevel(int32 MaxEnemyLevel, const FDayTenTuning& Tuning);
 

@@ -72,6 +72,7 @@
   | 规模下限 | `MIN_SCALE` | 0.3 | 0.2–0.6 | 保底仍有尸潮感 |
 
 - 四旋钮集中定义于 SYS-03（本旋钮为③），本系统引用同一 `c/L_ref/MIN_SCALE` 方向，99 评审核对。
+- **强度档判定（用户拍板 A · 与数量系数解耦）**：`horde.intensity` 由当时敌方最高等级 `maxLevel` 判定（`≤4 Weak / 5–7 Medium / ≥8 Strong`），**不由数量系数 `HordeScaleFactor` 判定**。数量随等级下降（`HORDE_SIZE` 管"出多少只"）、强度档随等级上升（`intensity` 管"威胁档位"），二者方向相反，共同避免"又多又强"，且防止高等级尸潮因数量下调被误读为"弱"。判定公式与阈值表见 §5，旋钮初值见 §4。
 
 ---
 
@@ -84,6 +85,8 @@
 | 尸潮夜时长 | `D_night` | 0.3 游戏日 | 0.2–0.5 | 守夜时长手感 |
 | 波次数 | `WAVES` | 3 波 | 2–5 | 强度曲线 |
 | 预警提前量 | `WARN_AHEAD` | 1 游戏日 | 0.5–2 | 玩家备战窗口 |
+| 强度档弱档上限 | `HordeIntensityWeakMax` | 4 级 | 3–5 | Slice D：首潮/低级潮威胁感 |
+| 强度档中档上限 | `HordeIntensityMediumMax` | 7 级 | 6–9 | Slice D：中后期强度档跃迁手感 |
 
 **单位构成**：从 SYS-03 读等级分布，按权重抽取；高等级单位占比随 `maxLevel` 上升但总量受规模旋钮约束（避免"又多又强"）。
 
@@ -103,6 +106,22 @@
 | `horde.phase` | enum{平静,预警,进攻,退潮} | 尸潮阶段 | 状态切换 | UI 周期条 |
 
 > **独立性**：IF-1（群体/环境威胁方向）与 IF-5 的 `attack.alert`（NPC 个体攻击预警）是两个独立接口，不得合并（概念 §8.4）；三方混战新增攻击来源须经主理人裁决后再决定扩展 IF-5 或另立接口。
+
+**`horde.intensity` 判定公式与阈值表（用户拍板 A）**：
+
+```
+intensity = Weak   if maxLevel <= HordeIntensityWeakMax    (4)
+          = Medium if maxLevel <= HordeIntensityMediumMax  (7)
+          = Strong otherwise                               (maxLevel >= 8)
+```
+
+| `maxLevel` | `intensity` | 数量侧 `HordeScaleFactor`（对照） | 设计含义 |
+|---|---|---|---|
+| `≤4` | `Weak` | `1.00–0.92`（30→28 只） | 首潮/低级潮：数量多但单体弱 |
+| `5–7` | `Medium` | `0.84–0.68`（25→20 只） | 中期：数量与等级交替上升 |
+| `≥8` | `Strong` | `≤0.60`（≤18 只，下限 `MIN_SCALE=0.3` → 9 只） | 后期：数量下调、单体强，强度档不降 |
+
+> **解耦纪律**：`HordeScaleFactor` 仅决定 `HORDE_SIZE`（数量），`intensity` 仅由 `maxLevel` 决定（威胁档位），二者**不共用阈值、不互为输入**——避免"高等级数量下调→被误判为弱"与"低等级数量多→被误判为强"的语义倒挂。预警期按 `horde.dayIndex` 锁定方位角与强度档一次，后续时间片不重抽（幂等）。
 
 ---
 

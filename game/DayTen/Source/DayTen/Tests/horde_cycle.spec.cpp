@@ -170,10 +170,36 @@ bool FDayTenHordeCycleTest::RunTest(const FString& Parameters)
 		DTHordeLogic::HordeSizeForMaxLevel(100, Tuning) ==
 			FMath::RoundToInt(Tuning.HordeBaseSize * Tuning.HordeMinScale) &&
 		DTHordeLogic::HordeSizeForMaxLevel(100, Tuning) >= 1);
-	TestTrue(TEXT("intensity thresholds Weak/Medium/Strong on scale factor"),
-		DTHordeLogic::IntensityForMaxLevel(0, Tuning) == EHordeIntensity::Strong &&
+	TestTrue(TEXT("intensity tier by maxLevel: <=4 Weak, 5..7 Medium, >=8 Strong"),
+		DTHordeLogic::IntensityForMaxLevel(0, Tuning) == EHordeIntensity::Weak &&
+		DTHordeLogic::IntensityForMaxLevel(3, Tuning) == EHordeIntensity::Weak &&
+		DTHordeLogic::IntensityForMaxLevel(4, Tuning) == EHordeIntensity::Weak &&
+		DTHordeLogic::IntensityForMaxLevel(5, Tuning) == EHordeIntensity::Medium &&
 		DTHordeLogic::IntensityForMaxLevel(6, Tuning) == EHordeIntensity::Medium &&
-		DTHordeLogic::IntensityForMaxLevel(9, Tuning) == EHordeIntensity::Weak);
+		DTHordeLogic::IntensityForMaxLevel(7, Tuning) == EHordeIntensity::Medium &&
+		DTHordeLogic::IntensityForMaxLevel(8, Tuning) == EHordeIntensity::Strong &&
+		DTHordeLogic::IntensityForMaxLevel(9, Tuning) == EHordeIntensity::Strong &&
+		DTHordeLogic::IntensityForMaxLevel(12, Tuning) == EHordeIntensity::Strong);
+	bool bQuantityDownIntensityUp = false;
+	bool bMonotonicDecoupled = true;
+	int32 PrevSize = DTHordeLogic::HordeSizeForMaxLevel(0, Tuning);
+	EHordeIntensity PrevIntensity = DTHordeLogic::IntensityForMaxLevel(0, Tuning);
+	for (int32 Level = 1; Level <= 20; ++Level)
+	{
+		const int32 Size = DTHordeLogic::HordeSizeForMaxLevel(Level, Tuning);
+		const EHordeIntensity Intensity = DTHordeLogic::IntensityForMaxLevel(Level, Tuning);
+		if (Size > PrevSize || Intensity < PrevIntensity)
+		{
+			bMonotonicDecoupled = false;
+		}
+		PrevSize = Size;
+		PrevIntensity = Intensity;
+	}
+	bQuantityDownIntensityUp =
+		DTHordeLogic::HordeSizeForMaxLevel(9, Tuning) < DTHordeLogic::HordeSizeForMaxLevel(0, Tuning) &&
+		DTHordeLogic::IntensityForMaxLevel(9, Tuning) > DTHordeLogic::IntensityForMaxLevel(0, Tuning);
+	TestTrue(TEXT("quantity scale and intensity tier are decoupled"),
+		bQuantityDownIntensityUp && bMonotonicDecoupled);
 
 	// ---- 5. IF-1 unique producer and strict IF-5 independence -------------
 	TestTrue(TEXT("IF-1 producer is CORE-Horde"),
