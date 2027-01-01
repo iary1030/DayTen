@@ -6,9 +6,31 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
+#include "Core/AbilityNuclei/DTAbilityNucleiSubsystem.h"
+#include "Core/City/DTCitySubsystem.h"
+#include "Core/Growth/DTGrowthSubsystem.h"
+#include "Core/Growth/DTGrowthTypes.h"
 #include "Core/Space/DTSpaceSubsystem.h"
+#include "FND/Clock/FNDClockSubsystem.h"
 #include "DayTen.h"
+#include "Gameplay/DayTenEnemy.h"
 #include "Gameplay/DayTenLootItem.h"
+
+namespace
+{
+	/** Derive the fictional SITE_xx name from azimuth; works in cooked builds. */
+	FName SiteNameForLocation(const FVector& Location)
+	{
+		constexpr int32 SiteCount = 6;
+		double Angle = FMath::Atan2(static_cast<double>(Location.Y), static_cast<double>(Location.X));
+		if (Angle < 0.0)
+		{
+			Angle += 2.0 * PI;
+		}
+		const int32 Index = FMath::RoundToInt(Angle / (2.0 * PI / SiteCount)) % SiteCount;
+		return FName(*FString::Printf(TEXT("SITE_%02d"), Index));
+	}
+}
 
 ADayTenPawn::ADayTenPawn()
 {
@@ -207,6 +229,165 @@ void ADayTenPawn::PollInteraction(APlayerController* PC)
 	bWasFPressed = bF;
 }
 
+ADayTenEnemy* ADayTenPawn::FindNearestAliveEnemy() const
+{
+	ADayTenEnemy* Best = nullptr;
+	double BestDistSq = static_cast<double>(AttackRadius) * static_cast<double>(AttackRadius);
+	const FVector PawnLoc = GetActorLocation();
+	for (TActorIterator<ADayTenEnemy> It(GetWorld()); It; ++It)
+	{
+		ADayTenEnemy* Enemy = *It;
+		if (!Enemy || !Enemy->bAlive)
+		{
+			continue;
+		}
+		const double DistSq = static_cast<double>(FVector::DistSquared(PawnLoc, Enemy->GetActorLocation()));
+		if (DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Enemy;
+		}
+	}
+	return Best;
+}
+
+AActor* ADayTenPawn::FindNearestSite(FName& OutSiteName) const
+{
+	AActor* Best = nullptr;
+	OutSiteName = NAME_None;
+	double BestDistSq = static_cast<double>(SiteInteractRadius) * static_cast<double>(SiteInteractRadius);
+	const FVector PawnLoc = GetActorLocation();
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		AActor* Candidate = *It;
+		if (!Candidate || !Candidate->ActorHasTag(FName(TEXT("DayTenSliceSite"))))
+		{
+			continue;
+		}
+		const double DistSq = static_cast<double>(FVector::DistSquared(PawnLoc, Candidate->GetActorLocation()));
+		if (DistSq <= BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Best = Candidate;
+			OutSiteName = SiteNameForLocation(Candidate->GetActorLocation());
+		}
+	}
+	return Best;
+}
+
+void ADayTenPawn::ToggleTimeDilation()
+{
+	UWorld* WorldPtr = GetWorld();
+	UFNDClockSubsystem* Clock = WorldPtr ? WorldPtr->GetSubsystem<UFNDClockSubsystem>() : nullptr;
+	if (!Clock)
+	{
+		return;
+	}
+	bFastTime = !bFastTime;
+	const double Dilation = bFastTime ? 60.0 : 1.0;
+	Clock->SetTimeDilation(Dilation);
+	const FString Suffix = bFastTime ? TEXT("TIME 60x") : TEXT("TIME 1x");
+	InteractionHint = InteractionHint.Replace(TEXT("TIME 1x"), *Suffix)
+		.Replace(TEXT("TIME 60x"), *Suffix);
+	UE_LOG(LogDayTen, Display, TEXT("DayTenPawn: clock time dilation -> %.0fx (1 game day = 3600 game s unchanged)"),
+		Dilation);
+}
+
+void ADayTenPawn::PollCombatAndCity(APlayerController* PC)
+{
+	UWorld* WorldPtr = GetWorld();
+	if (!WorldPtr)
+	{
+		return;
+	}
+
+	const bool bAttack = PC->IsInputKeyDown(EKeys::LeftMouseButton) ||
+		PC->IsInputKeyDown(EKeys::SpaceBar);
+	if (bAttack && !bWasAttackPressed)
+	{
+		if (ADayTenEnemy* Enemy = FindNearestAliveEnemy())
+		{
+			const bool bKilled = Enemy->ApplyHit(AttackDamage);
+			if (bKilled)
+			{
+				const int32 Level = FMath::Max(0, Enemy->Level);
+				UDTAbilityNucleiSubsystem* Nuclei =
+					WorldPtr->GetSubsystem<UDTAbilityNucleiSubsystem>();
+				// D30: level 0 drops no nucleus; level N drops one L(N) nucleus.
+				bool bDropped = false;
+				if (Level > 0 && Nuclei)
+				{
+					Nuclei->AddStock(Level, 1);
+					bDropped = true;
+				}
+				UDTGrowthSubsystem* Growth = WorldPtr->GetSubsystem<UDTGrowthSubsystem>();
+				if (Growth && !Growth->FindEnemy(Enemy->EntityId))
+				{
+					Growth->AddEnemy(Enemy->EntityId, EGrowthEntityKind::Zombie, Level);
+				}
+				UE_LOG(LogDayTen, Display,
+					TEXT("DayTenPawn: killed enemy %llu level=%d nucleus=%s"),
+					static_cast<unsigned long long>(Enemy->EntityId.Value), Level,
+					bDropped ? *FString::Printf(TEXT("L(%d)+1"), Level) : TEXT("NONE"));
+				InteractionHint = bDropped
+					? FString::Printf(TEXT("KILLED L%d | NUCLEUS L(%d)+1"), Level, Level)
+					: FString::Printf(TEXT("KILLED L%d | NO NUCLEUS"), Level);
+			}
+			else
+			{
+				UE_LOG(LogDayTen, Verbose, TEXT("DayTenPawn: hit enemy %llu HP=%.0f"),
+					static_cast<unsigned long long>(Enemy->EntityId.Value), Enemy->HP);
+			}
+		}
+		else
+		{
+			InteractionHint = TEXT("NO ENEMY IN ATTACK RANGE");
+		}
+	}
+	bWasAttackPressed = bAttack;
+
+	const bool bR = PC->IsInputKeyDown(EKeys::R);
+	if (bR && !bWasRPressed)
+	{
+		FName SiteName = NAME_None;
+		AActor* SiteActor = FindNearestSite(SiteName);
+		UDTCitySubsystem* City = WorldPtr->GetSubsystem<UDTCitySubsystem>();
+		if (SiteActor && City && SiteName != NAME_None)
+		{
+			float CurrentProgress = 0.0f;
+			for (const FSiteRecord& Record : City->GetCityState().Sites)
+			{
+				if (Record.SiteName == SiteName)
+				{
+					CurrentProgress = Record.RebuildProgress;
+					break;
+				}
+			}
+			const float NextProgress = FMath::Clamp(CurrentProgress + 0.25f, 0.0f, 1.0f);
+			if (City->SetSiteRebuildProgress(SiteName, NextProgress))
+			{
+				UE_LOG(LogDayTen, Display,
+					TEXT("DayTenPawn: rebuilt %s progress %.2f -> %.2f"),
+					*SiteName.ToString(), CurrentProgress, NextProgress);
+				InteractionHint = FString::Printf(TEXT("REBUILD %s %.0f%%"),
+					*SiteName.ToString(), NextProgress * 100.0f);
+			}
+		}
+		else
+		{
+			InteractionHint = TEXT("NO SITE IN REBUILD RANGE");
+		}
+	}
+	bWasRPressed = bR;
+
+	const bool bT = PC->IsInputKeyDown(EKeys::T);
+	if (bT && !bWasTPressed)
+	{
+		ToggleTimeDilation();
+	}
+	bWasTPressed = bT;
+}
+
 void ADayTenPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -255,4 +436,5 @@ void ADayTenPawn::Tick(float DeltaSeconds)
 	}
 
 	PollInteraction(PC);
+	PollCombatAndCity(PC);
 }

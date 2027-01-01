@@ -5,10 +5,14 @@
 #include "DayTenGameMode.generated.h"
 
 class UDTMainHudWidget;
+class UDTSurvivalSubsystem;
+struct FDTSurvivalState;
 
 /**
- * Minimal bootstrap GameMode for the playable slice: interactive pawn plus
- * S1 HUD mounted on the viewport. Gameplay state stays in FND/CORE subsystems.
+ * Bootstrap GameMode for the playable slice: interactive pawn, day-zero loot
+ * and enemy placement, plus S1 HUD mounted on the viewport. Acts as the
+ * read-only presenter feeding CORE-Survival state to the HUD. Gameplay state
+ * stays in FND/CORE subsystems; no IF is written here.
  */
 UCLASS()
 class DAYTEN_API ADayTenGameMode : public AGameModeBase
@@ -19,8 +23,15 @@ public:
 	ADayTenGameMode();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 private:
+	void HandleSurvivalStateChanged(const FDTSurvivalState& State);
+	void PushSurvivalView(const FDTSurvivalState& State);
+
 	UPROPERTY(Transient)
 	TObjectPtr<UDTMainHudWidget> ActiveHud;
+
+	TWeakObjectPtr<UDTSurvivalSubsystem> Survival;
+	FDelegateHandle SurvivalHandle;
 };

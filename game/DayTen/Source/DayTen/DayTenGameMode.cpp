@@ -6,8 +6,13 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Gameplay/DayTenEnemy.h"
 #include "Gameplay/DayTenLootItem.h"
 #include "UI/DTMainHudWidget.h"
+#include "Core/Growth/DTGrowthSubsystem.h"
+#include "Core/Growth/DTGrowthTypes.h"
+#include "Core/Survival/DTSurvivalSubsystem.h"
+#include "FND/Contracts/FNDContractsSubsystem.h"
 #include "DayTen.h"
 
 namespace
@@ -22,6 +27,7 @@ namespace
 			return;
 		}
 		Block->SetActorScale3D(Scale);
+		Block->Tags.Add(FName(TEXT("DayTenSliceSite")));
 #if WITH_EDITOR
 		Block->SetActorLabel(Label.ToString());
 #endif
@@ -81,6 +87,61 @@ namespace
 		}
 		UE_LOG(LogDayTen, Display, TEXT("Day-zero loot spawned: %d items across 5 kinds"), Spawned);
 	}
+
+	/** Six placeholder enemies near the fictional sites; idempotent. */
+	void SpawnDayZeroEnemies(UWorld* World)
+	{
+		for (TActorIterator<ADayTenEnemy> It(World); It; ++It)
+		{
+			UE_LOG(LogDayTen, Display, TEXT("Day-zero enemies already present; skipping spawn"));
+			return;
+		}
+
+		static const int32 Levels[] = { 0, 0, 1, 1, 2, 3 };
+		UDTGrowthSubsystem* Growth = World->GetSubsystem<UDTGrowthSubsystem>();
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		int32 Spawned = 0;
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Levels); ++Index)
+		{
+			const float Angle = static_cast<float>(Index) * (2.0f * PI / 6.0f);
+			const FVector Location(1150.0f * FMath::Cos(Angle),
+				1150.0f * FMath::Sin(Angle), 60.0f);
+			ADayTenEnemy* Enemy = World->SpawnActor<ADayTenEnemy>(Location,
+				FRotator::ZeroRotator, Params);
+			if (!Enemy)
+			{
+				continue;
+			}
+			Enemy->EntityId = FEntityId(2000ULL + static_cast<uint64>(Index));
+			Enemy->Level = Levels[Index];
+			Enemy->HP = 30.0f;
+			Enemy->MaxHP = 30.0f;
+			if (Growth)
+			{
+				Growth->AddEnemy(Enemy->EntityId, EGrowthEntityKind::Zombie, Enemy->Level);
+			}
+#if WITH_EDITOR
+			Enemy->SetActorLabel(FString::Printf(TEXT("ENEMY_%02d_L%d"), Index, Enemy->Level));
+#endif
+			++Spawned;
+		}
+		UE_LOG(LogDayTen, Display, TEXT("Day-zero enemies spawned: %d near SITE_00..SITE_05"), Spawned);
+	}
+
+	FDTReadOnlySurvivalView BuildReadOnlySurvivalView(const FDTSurvivalState& State,
+		float StructureIntegrity)
+	{
+		FDTReadOnlySurvivalView View;
+		View.HP = static_cast<float>(FMath::Clamp(State.HP, 0.0, 100.0));
+		View.MaxHP = 100.0f;
+		View.BodyTemperatureC = static_cast<float>(State.BodyTemperatureIndex);
+		View.Satiation = static_cast<float>(FMath::Clamp(State.Satiation, 0.0, 1.0));
+		View.Thirst = static_cast<float>(FMath::Clamp(State.Thirst, 0.0, 1.0));
+		View.StructureIntegrity = StructureIntegrity;
+		View.BuildingMaterials = 0.0f;
+		return View;
+	}
 }
 
 ADayTenGameMode::ADayTenGameMode()
@@ -127,18 +188,61 @@ void ADayTenGameMode::BeginPlay()
 		}
 
 		SpawnDayZeroLoot(World);
+		SpawnDayZeroEnemies(World);
 
 		ActiveHud = CreateWidget<UDTMainHudWidget>(World, UDTMainHudWidget::StaticClass());
 		if (ActiveHud)
 		{
+			// Presenter: CORE-Survival owns the values; the widget only renders
+			// them. Push before AddToViewport so NativeConstruct sees real data.
+			Survival = World->GetSubsystem<UDTSurvivalSubsystem>();
+			if (UDTSurvivalSubsystem* SurvivalPtr = Survival.Get())
+			{
+				SurvivalHandle = SurvivalPtr->OnStateChanged.AddUObject(
+					this, &ADayTenGameMode::HandleSurvivalStateChanged);
+				PushSurvivalView(SurvivalPtr->GetState());
+			}
+
 			ActiveHud->AddToViewport();
-			UE_LOG(LogDayTen, Display, TEXT("S1 HUD added to viewport (IF: %s | %s | %s | %s | %s)"),
-				*ActiveHud->GetDisasterLine(), *ActiveHud->GetCityLine(), *ActiveHud->GetHordeLine(),
-				*ActiveHud->GetSpaceLine(), *ActiveHud->GetInteractionLine());
+			UE_LOG(LogDayTen, Display, TEXT("S1 HUD added to viewport (SURVIVAL: %s | IF: %s | %s | %s | %s | %s)"),
+				*ActiveHud->GetSurvivalLine(), *ActiveHud->GetDisasterLine(), *ActiveHud->GetCityLine(),
+				*ActiveHud->GetHordeLine(), *ActiveHud->GetSpaceLine(), *ActiveHud->GetInteractionLine());
 		}
 		else
 		{
 			UE_LOG(LogDayTen, Error, TEXT("S1 HUD CreateWidget failed"));
 		}
 	}
+}
+
+void ADayTenGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (SurvivalHandle.IsValid())
+	{
+		if (UDTSurvivalSubsystem* SurvivalPtr = Survival.Get())
+		{
+			SurvivalPtr->OnStateChanged.Remove(SurvivalHandle);
+		}
+		SurvivalHandle.Reset();
+	}
+	Survival.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+void ADayTenGameMode::HandleSurvivalStateChanged(const FDTSurvivalState& State)
+{
+	PushSurvivalView(State);
+}
+
+void ADayTenGameMode::PushSurvivalView(const FDTSurvivalState& State)
+{
+	if (!ActiveHud)
+	{
+		return;
+	}
+	const UWorld* WorldPtr = GetWorld();
+	const UFNDContractsSubsystem* Contracts = WorldPtr
+		? WorldPtr->GetSubsystem<UFNDContractsSubsystem>() : nullptr;
+	const float StructureIntegrity = Contracts ? Contracts->GetIF3().StructureIntegrity : 100.0f;
+	ActiveHud->SetReadOnlySurvivalView(BuildReadOnlySurvivalView(State, StructureIntegrity));
 }

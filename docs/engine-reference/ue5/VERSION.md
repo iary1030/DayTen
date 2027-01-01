@@ -94,6 +94,7 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 | **Sprint 04 Story 4.3a（2027-01-01 10:54）** | **20** | **20/20 PASS** | 新增 `DayTen.FND.DataConfig.FourKnobSameSourceAndSaturation`（四旋钮同源/有限性/单调性/饱和钳制/确定性）+ 裁决 #2 强度档按 `maxLevel` 解耦落地（4/7 阈值，与 `HordeScaleFactor` 数量曲线分离）；Build 38/38 EXIT 0；合规门 6/6 + 旋钮同源自检 3/3 + 全仓均 PASS；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 05 Story 5.1（2027-01-01 13:09）** | **21** | **21/21 PASS** | 新增 `DayTen.Playable.BootstrapSmoke`：验证 `ADayTenGameMode`/`ADayTenPawn`/`UDTMainHudWidget` 接入与 IF-1/2/3 发布链路；GPU 裸 exe 启动 `BARE_EXIT=0`；`GIsCriticalError=0`，`EXIT CODE: 0` |
 | **Sprint 05 Story 5.2（2027-01-01 13:56）** | **22** | **22/22 PASS** | 新增 `DayTen.Playable.DayZeroStockpileTouch`：第 0 日 12 个 5 类物资、E/Q/F 触摸存入禁止空间/灵泉空间与意识提取、活物禁入、D48 计时不冻结、IF-4 唯一生产者；GPU 裸 exe `BARE_EXIT=0`，HUD 显示 `FORBID 0/8 <OK> \| SPRING 0 \| LEVEL 1`；`GIsCriticalError=0`，`EXIT CODE: 0` |
+| **Sprint 05 Story 5.3（2027-01-01 15:37）** | **23** | **23/23 PASS** | 新增 `DayTen.Core.PlayableLoopSmoke`：CORE-Survival 六项数值与 `ResolveLethal` 致命漏斗接通 `NotifyPlayerDeath`、击杀掉落 L(N) 晶核、6 据点 S3 收复胜利锁存、T 键 1×/60× 时钟倍率；GPU 裸 exe `BARE_EXIT=0`，HUD 显示真实生存行与 12 物资/6 敌人；`GIsCriticalError=0`，`EXIT CODE: 0` |
 
 ### 5.2 最小 Content / Cook-Stage 启动闭环（2027-01-01）
 
@@ -103,7 +104,11 @@ StateTree C++ 模块名 `StateTreeModule` 已核实；Build.cs 当前未加入�
 
 新增 `ADayTenPawn`（胶囊碰撞+相机、WASD/方向键移动+鼠标视角）、`ADayTenSiteBlock`（预挂引擎 `/Engine/BasicShapes/Cube`）、`UDTMainHudWidget` 动态 WidgetTree（`UCanvasPanel` + 6 `UTextBlock`，订阅 IF-1/2/3 委托，ASCII 英文标签+数字+形状条，零 HEX）、`ADayTenGameMode::BeginPlay` 生成地面与 `SITE_00..SITE_05` 六个虚构据点占位体并 `AddToViewport()`；`DefaultEngine.ini` 默认地图切至 `Content/Maps/L_PlayableSlice.umap`（`tools/ue/create_playable_slice_map.py` 幂等生成，`.gitignore` 精确例外）。WorldSubsystem 核查确认无 `ShouldCreateSubsystem`/`DoesSupportWorldType` 覆写，真实 Game World 自动创建并发布 IF。GPU 模式（D3D12 SM5 / RTX 3060）裸 `DayTen.exe -unattended -ExecCmds=Quit` 独立复验 **`BARE_EXIT=0`**，日志 `Saved/Logs/lead_playable_gpu.log` :852/:861/:865–868/:896/:949 确认地图加载、Pawn、几何体、S1 HUD（实时 IF 快照：`DAY 0 STOCKPILE REM 1.0`、`CITY REBUILD 0% SITES 0 STRUCT 100 CAP 6`、`HORDE IN 35D CALM WEAK`）与干净退出，错误模式 0 命中。详细命令与残留限制见 `docs/engine-reference/ue5/playable-slice-bootstrap.md`。
 
-**UE 5.5 API 实测注意**：`FGameplayTag(FName)` 构造函数为 protected（C2248），须用 `FGameplayTag::RequestGameplayTag(...)`；`TArray` 无 `GetCapacity()`（C2039），元素容量接口为 `Max()`；`FEntityId`（`FNDContractsTypes.h:15`）无 `IsValid()`，判空用 `== FEntityId()`。
+### 5.4 首个完整玩法循环接通（2027-01-01）
+
+新增 L1 `Core/Survival`（`DTSurvivalTypes.h` / `DTSurvivalLogic.h/.cpp` / `DTSurvivalSubsystem.h/.cpp`）：唯一权威 6 项生存数值（HP/无量纲体温指数/饱食/口渴/结构/第 0 日负重），按 ADR-001 固定步消费 IF-2/3/4、不发布任何 IF；统一致命漏斗 `ResolveLethal(CauseTag, SourceId, RelevantValue)` 捕获 `FDeathContext` 并调用 `UDTEndgameSubsystem::NotifyPlayerDeath()`，落实 R-3。`ADayTenPawn` 接通左键/空格击杀（0 级不掉、N 级 `AddStock(N,1)`）、R 键据点收复（+0.25/次，全 6 S3 触发既有胜利锁存）、T 键 1×/60× 时钟倍率（默认 1×，不改 1 日 = 3600 s）。`ADayTenGameMode` 作为 presenter 把生存状态与 IF-3 组装成 `FDTReadOnlySurvivalView` 推送 S1 HUD，生存行不再是占位值。GPU 裸 exe 独立复验 `BARE_EXIT=0`，日志 `Saved/Logs/lead_coreloop_gpu.log` :844/:867–872 确认 `CORE-Survival initialized: HP=100/100 TEMP=38.0 FOOD=1.00 WATER=1.00`、12 物资、6 敌人及真实 S1 生存行；详见 `docs/engine-reference/ue5/playable-core-loop.md`。死亡上下文目前仅内存采集与日志输出，MetaSlot/RunSlot 双缓冲序列化与结局演出留后续。
+
+**UE 5.5 API 实测注意**：`FGameplayTag(FName)` 构造函数为 protected（C2248），须用 `FGameplayTag::RequestGameplayTag(...)`；`TArray` 无 `GetCapacity()`（C2039），元素容量接口为 `Max()`；`FEntityId`（`FNDContractsTypes.h:15`）无 `IsValid()`，判空用 `== FEntityId()`；`FEntityId`/纯 C++ 枚举不可作 `UPROPERTY`；`FString::Printf %s` 须传 `*FString`；UE_LOG 中 `FName` 须 `.ToString()`；`FString::Replace` 第二参须 `const TCHAR*`；修改 UObject 头文件新增成员后须重编 unity `Module.DayTen.cpp`，否则 UHT `FClassReloadVersionInfo` sizeof 不匹配触发启动期 `EXCEPTION_ACCESS_VIOLATION`。
 
 ## 6. 已知兼容性问题
 

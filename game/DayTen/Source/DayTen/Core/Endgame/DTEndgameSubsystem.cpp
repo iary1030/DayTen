@@ -42,6 +42,26 @@ void UDTEndgameSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	}
 }
 
+void UDTEndgameSubsystem::BindForTest(UFNDClockSubsystem* InClock,
+	UFNDContractsSubsystem* InContracts)
+{
+	if (IF3Handle.IsValid())
+	{
+		if (UFNDContractsSubsystem* Prev = Contracts.Get())
+		{
+			Prev->OnIF3Changed.Remove(IF3Handle);
+		}
+		IF3Handle.Reset();
+	}
+	Clock = InClock;
+	Contracts = InContracts;
+	if (UFNDContractsSubsystem* Gate = Contracts.Get())
+	{
+		IF3Handle = Gate->OnIF3Changed.AddUObject(this, &UDTEndgameSubsystem::HandleIF3Changed);
+		Evaluate(Gate->GetIF3());
+	}
+}
+
 void UDTEndgameSubsystem::Deinitialize()
 {
 	if (IF3Handle.IsValid())

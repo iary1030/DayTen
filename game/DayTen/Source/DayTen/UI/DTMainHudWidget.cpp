@@ -118,8 +118,8 @@ void UDTMainHudWidget::NativeConstruct()
 	PushLinesToTextBlocks();
 
 	UE_LOG(LogDayTen, Display,
-		TEXT("S1 HUD constructed: %s | %s | %s | %s | %s"),
-		*WarningLine, *DisasterLine, *CityLine, *SpaceLine, *InteractionLine);
+		TEXT("S1 HUD constructed: %s | %s | %s | %s | %s | %s"),
+		*WarningLine, *SurvivalLine, *DisasterLine, *CityLine, *SpaceLine, *InteractionLine);
 }
 
 void UDTMainHudWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -232,12 +232,16 @@ void UDTMainHudWidget::RefreshSurvivalLine()
 {
 	// Six D45 values, each with a shape bar + a number + a text label.
 	// No colour channel is used; this stays readable in grayscale.
+	// D45 satiation/thirst are [0,1] internally; show percent on S1 with a
+	// shape bar + number (grayscale safe, no colour-only encoding).
+	const float FoodPct = FMath::Clamp(SurvivalView.Satiation, 0.0f, 1.0f) * 100.0f;
+	const float WaterPct = FMath::Clamp(SurvivalView.Thirst, 0.0f, 1.0f) * 100.0f;
 	SurvivalLine = FString::Printf(
-		TEXT("HP %s %.0f/%.0f  TEMP %s %.1f  FOOD %s %.0f  WATER %s %.0f  STRUCT %s %.0f  MATL %s %.0f"),
+		TEXT("HP %s %.0f/%.0f  TEMP %s %.1f  FOOD %s %.0f%%  WATER %s %.0f%%  STRUCT %s %.0f  MATL %s %.0f"),
 		*DTUiChannels::Bar(SurvivalView.HP, SurvivalView.MaxHP), SurvivalView.HP, SurvivalView.MaxHP,
 		*DTUiChannels::Bar(SurvivalView.BodyTemperatureC, DTUiChannels::TemperatureDisplayMax), SurvivalView.BodyTemperatureC,
-		*DTUiChannels::Bar(SurvivalView.Satiation, DTUiChannels::SurvivalDisplayMax), SurvivalView.Satiation,
-		*DTUiChannels::Bar(SurvivalView.Thirst, DTUiChannels::SurvivalDisplayMax), SurvivalView.Thirst,
+		*DTUiChannels::Bar(FoodPct, DTUiChannels::SurvivalDisplayMax), FoodPct,
+		*DTUiChannels::Bar(WaterPct, DTUiChannels::SurvivalDisplayMax), WaterPct,
 		*DTUiChannels::Bar(SurvivalView.StructureIntegrity, DTUiChannels::SurvivalDisplayMax), SurvivalView.StructureIntegrity,
 		*DTUiChannels::Bar(SurvivalView.BuildingMaterials, DTUiChannels::SurvivalDisplayMax), SurvivalView.BuildingMaterials);
 }
